@@ -27,8 +27,9 @@ md-viewer-gui = "md_viewer_desktop.main:main"
 ai = ["openai>=1.0.0"]
 dev = ["pytest>=7.0"]
 desktop = [
-    "pyqt6>=6.7",
-    "pyqt6-webengine>=6.7",
+    # Newer Qt WebEngine (seen with 6.140) aborts the process on find-in-page.
+    "pyqt6>=6.7,<6.12",
+    "pyqt6-webengine>=6.7,<6.12",
 ]
 
 [build-system]
