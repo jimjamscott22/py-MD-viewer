@@ -119,6 +119,7 @@ class MainWindow(QMainWindow):
         self._pending_search = None
         self._search_navigation = 0
         self._preview_views: set[DocumentView] = set()
+        self._search_stale = False  # files changed while the search dock was hidden
 
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(icons.app_icon())
@@ -202,6 +203,7 @@ class MainWindow(QMainWindow):
         self.search_panel.resultActivated.connect(self._open_search_result)
         self.search_dock = self._dock("SEARCH", "search-dock", self.search_panel, Qt.DockWidgetArea.LeftDockWidgetArea)
         self.search_dock.hide()
+        self.search_dock.visibilityChanged.connect(self._on_search_dock_visible)
 
         self.status_label = QLabel(self)
         self.zoom_label = QLabel(self)
@@ -423,6 +425,7 @@ class MainWindow(QMainWindow):
         page.pdfPrintingFinished.connect(self._on_pdf_finished)
         view.printFinished.connect(self._on_print_finished)
         view.loadFinished.connect(self._on_load_finished)
+        view.renderProcessTerminated.connect(self._on_render_process_terminated)
         index = self.tabs.addTab(view, "welcome")
         close = QToolButton(self.tabs)
         close.setObjectName("tab-close")
@@ -500,6 +503,7 @@ class MainWindow(QMainWindow):
     def _on_current_tab_changed(self, _index: int) -> None:
         if self.view is None:
             return
+        self.view.ensure_loaded()
         self._sync_tree_selection()
         self._update_title()
         self._refresh_toc()
@@ -523,6 +527,11 @@ class MainWindow(QMainWindow):
             _, result, query = self._pending_search
             self._pending_search = None
             self._highlight_search_result(view, result, query)
+
+    def _on_render_process_terminated(self, status, _exit_code: int) -> None:
+        # Typically the kernel reclaiming memory on a small machine.
+        if status != QWebEnginePage.RenderProcessTerminationStatus.NormalTerminationStatus:
+            self.show_status("the page stopped (out of memory?) · press F5 to reload it", "error")
 
     # ── Opening things ──────────────────────────────────────────────
 
@@ -569,7 +578,8 @@ class MainWindow(QMainWindow):
         self._sync_watchers()
         self._settings.last_folder = base_dir
         self._update_title()
-        self.show_status(f"folder · {base_dir}")
+        warning = self._watchers[base_dir].warning
+        self.show_status(f"folder · {base_dir}" + (f" · {warning}" if warning else ""), "warning" if warning else "")
 
     def open_document(self, rel_path: str, fragment: str = "", *, new_tab: bool = False) -> None:
         """Open ``rel_path`` (relative to the tree's folder)."""
@@ -579,7 +589,7 @@ class MainWindow(QMainWindow):
 
     def _show_document(
         self, root: Path, rel_path: str, fragment: str = "", *, new_tab: bool = False,
-        view: DocumentView | None = None,
+        view: DocumentView | None = None, defer: bool = False,
     ) -> bool:
         try:
             file = validate_path(root, rel_path)
@@ -606,7 +616,7 @@ class MainWindow(QMainWindow):
             if not self._confirm_discard(view):
                 return False
             self._close_editor(view)
-        view.open_document(rel_path, fragment, root=root, host=self._scheme_handler.add_root(root))
+        view.open_document(rel_path, fragment, root=root, host=self._scheme_handler.add_root(root), defer=defer)
         self.tabs.setCurrentWidget(view)
         self._update_tab_label(view)
         self._sync_tree_selection()
@@ -614,7 +624,10 @@ class MainWindow(QMainWindow):
         self._settings.add_recent_file(file)
         self._save_session()
         self._update_title()
-        self.show_status(f"opened · {rel_path}")
+        warning = self._watchers[root].warning if root in self._watchers else ""
+        self.show_status(
+            f"opened · {rel_path}" + (f" · {warning}" if warning else ""), "warning" if warning else ""
+        )
         return True
 
     def choose_file(self) -> None:
@@ -652,11 +665,12 @@ class MainWindow(QMainWindow):
             if tab.root.is_dir() and tab.file.is_file() and is_markdown(tab.file):
                 if self.base_dir is None:
                     self.set_base_dir(tab.root)
-                if self._show_document(tab.root.resolve(), tab.path, new_tab=True):
+                if self._show_document(tab.root.resolve(), tab.path, new_tab=True, defer=True):
                     restored.append(tab)
         self._session_active = True
         if restored:
             self.tabs.setCurrentIndex(min(max(active, 0), self.tabs.count() - 1))
+            self.view.ensure_loaded()  # no signal if that tab was current already
             self._save_session()
             return
         self.view.show_welcome()
@@ -716,7 +730,10 @@ class MainWindow(QMainWindow):
 
     def _on_file_changed(self, root: Path, rel_path: str, event_type: str) -> None:
         if root == self.base_dir:
-            self.search_panel.refresh()
+            if self.search_dock.isHidden():
+                self._search_stale = True
+            else:
+                self.search_panel.refresh()
         if event_type == "tree_changed" and root == self.base_dir:
             self._tree_refresh.start()
         for view in self.views():
@@ -770,7 +787,7 @@ class MainWindow(QMainWindow):
         for view in self.views():
             if view.abs_path == old:
                 self._drop_override(view)
-                view.open_document(new.relative_to(view.root).as_posix())
+                view.open_document(new.relative_to(view.root).as_posix(), defer=view.deferred)
                 self._set_override(view)
                 self._update_tab_label(view)
         self._settings.recent_files = list(dict.fromkeys(
@@ -850,7 +867,7 @@ class MainWindow(QMainWindow):
 
     def _set_override(self, view: DocumentView) -> None:
         if view.editor is not None and view.abs_path is not None:
-            self._scheme_handler.overrides[view.abs_path.resolve()] = view.editor.toPlainText()
+            self._scheme_handler.overrides[view.abs_path.resolve()] = view.editor.text()
 
     def _drop_override(self, view: DocumentView) -> None:
         if view.abs_path is not None:
@@ -925,7 +942,7 @@ class MainWindow(QMainWindow):
         while True:
             try:
                 new_stat = atomic_write_text(
-                    file, editor.toPlainText(), expected_revision=expected
+                    file, editor.text(), expected_revision=expected
                 )
             except FileRevisionMismatch:
                 choice = self._ask_conflict(view)
@@ -1001,6 +1018,11 @@ class MainWindow(QMainWindow):
         self.search_dock.raise_()
         self.search_panel.edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.search_panel.edit.selectAll()
+
+    def _on_search_dock_visible(self, visible: bool) -> None:
+        if visible and self._search_stale:
+            self._search_stale = False
+            self.search_panel.refresh()
 
     def _open_search_result(self, root: Path, result: dict, query: str) -> None:
         try:

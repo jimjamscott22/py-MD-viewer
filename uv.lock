@@ -405,7 +405,7 @@ requires-dist = [
     { name = "pyqt6-webengine", marker = "extra == 'desktop'", specifier = ">=6.7" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.0" },
     { name = "pyyaml", specifier = ">=6.0" },
-    { name = "watchdog", specifier = ">=4.0" },
+    { name = "watchdog", specifier = ">=6.0,<7" },
 ]
 provides-extras = ["ai", "dev", "desktop"]
 

@@ -40,6 +40,8 @@ class FileTree(QTreeView):
         self.activated.connect(self._on_activated)
         self.clicked.connect(self._on_activated)
         self._base_dir: Path | None = None
+        self._tree: dict | None = None  # what the model currently shows
+        self._items: dict[str, QStandardItem] = {}  # path → item
         self._filter_text = ""
         self._expanded_before_filter: set[str] = set()
         self._selection_path: str | None = None
@@ -84,15 +86,20 @@ class FileTree(QTreeView):
         self.rebuild(keep_expanded=False)
 
     def rebuild(self, *, keep_expanded: bool = True) -> None:
+        tree = build_file_tree(self._base_dir) if self._base_dir is not None else None
+        if keep_expanded and tree is not None and tree == self._tree:
+            return
         expanded = set()
         selected = None
         if keep_expanded:
             expanded = self._expanded_before_filter if self._filter_text else self._expanded_paths()
             selected = self.selected_path() or self._selection_path
+        self._items.clear()
         self._model.clear()
-        if self._base_dir is None:
+        self._tree = tree
+        if tree is None:
             return
-        self._add_nodes(self._model.invisibleRootItem(), build_file_tree(self._base_dir), "")
+        self._add_nodes(self._model.invisibleRootItem(), tree, "")
         for path in expanded:
             index = self._find(path)
             if index.isValid():
@@ -144,6 +151,7 @@ class FileTree(QTreeView):
             item.setData(path, PATH_ROLE)
             item.setData(True, IS_DIR_ROLE)
             item.setToolTip(path)
+            self._items[path] = item
             parent.appendRow(item)
             self._add_nodes(item, tree[name], f"{path}/")
         for name in files:
@@ -151,6 +159,7 @@ class FileTree(QTreeView):
             item.setData(tree[name], PATH_ROLE)
             item.setData(False, IS_DIR_ROLE)
             item.setToolTip(tree[name])
+            self._items[tree[name]] = item
             parent.appendRow(item)
 
     def _iter_items(self, parent: QStandardItem | None = None):
@@ -161,10 +170,8 @@ class FileTree(QTreeView):
             yield from self._iter_items(child)
 
     def _find(self, rel_path: str) -> QModelIndex:
-        for item in self._iter_items():
-            if item.data(PATH_ROLE) == rel_path:
-                return item.index()
-        return QModelIndex()
+        item = self._items.get(rel_path)
+        return item.index() if item is not None else QModelIndex()
 
     def _expanded_paths(self) -> set[str]:
         return {

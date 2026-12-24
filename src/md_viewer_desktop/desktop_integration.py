@@ -72,6 +72,7 @@ def launcher_command(argv0: str | None = None) -> list[str]:
 
 def _desktop_quote(arg: str) -> str:
     """Quote an Exec argument per the Desktop Entry spec."""
+    arg = arg.replace("%", "%%")
     if not any(ch in arg for ch in ' \t\n"\'\\><~|&;$*?#()`'):
         return arg
     escaped = arg.replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$")

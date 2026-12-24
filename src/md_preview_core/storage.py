@@ -44,6 +44,14 @@ def read_text_stable(
     raise FileChangedDuringRead(f"File changed while being read: {path}")
 
 
+def _uses_crlf(path: Path) -> bool:
+    """Whether every line ending near the start of ``path`` is CRLF."""
+    with path.open("rb") as handle:
+        sample = handle.read(64 * 1024)
+    newlines = sample.count(b"\n")
+    return newlines > 0 and sample.count(b"\r\n") == newlines
+
+
 def atomic_write_text(
     path: Path,
     content: str,
@@ -51,7 +59,15 @@ def atomic_write_text(
     encoding: str = "utf-8",
     expected_revision: str | None = None,
 ) -> os.stat_result:
-    """Atomically replace a text file, optionally guarding its revision."""
+    """Atomically replace a text file, optionally guarding its revision.
+
+    A symlink keeps pointing at its target (the target is replaced), and a
+    file with CRLF line endings keeps them.
+    """
+    path = path.resolve()
+    content = content.replace("\r\n", "\n")
+    if _uses_crlf(path):
+        content = content.replace("\n", "\r\n")
     original_mode = stat.S_IMODE(path.stat().st_mode)
     fd, temp_name = tempfile.mkstemp(
         dir=path.parent,
@@ -61,7 +77,7 @@ def atomic_write_text(
     temp_path = Path(temp_name)
 
     try:
-        with os.fdopen(fd, "w", encoding=encoding) as handle:
+        with os.fdopen(fd, "w", encoding=encoding, newline="") as handle:
             fd = -1
             handle.write(content)
             handle.flush()

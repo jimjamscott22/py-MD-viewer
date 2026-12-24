@@ -357,6 +357,9 @@ class DocumentView(QWebEngineView):
         self.host = DOC_HOST
         self.current_path: str | None = None
         self.editor = None  # MarkdownEditor while the tab is being edited
+        # True while a restored background tab hasn't been looked at yet: it
+        # costs no renderer process until then.
+        self.deferred = False
         self.loadFinished.connect(self._restore_scroll)
 
     @property
@@ -372,18 +375,32 @@ class DocumentView(QWebEngineView):
     def show_welcome(self) -> None:
         self.current_path = None
         self._pending_scroll = None
+        self.deferred = False
         self.load(welcome_url())
 
-    def open_document(self, rel_path: str, fragment: str = "", *, root: Path | None = None, host: str | None = None) -> None:
+    def open_document(
+        self, rel_path: str, fragment: str = "", *, root: Path | None = None,
+        host: str | None = None, defer: bool = False,
+    ) -> None:
+        """Show ``rel_path``; with ``defer``, only once :meth:`ensure_loaded` is called."""
         if root is not None:
             self.root = root
             self.host = host or root_host(root)
         self.current_path = rel_path
         self._pending_scroll = None
-        self.load(doc_url(rel_path, fragment, self.host))
+        self.deferred = defer
+        if not defer:
+            self.load(doc_url(rel_path, fragment, self.host))
+
+    def ensure_loaded(self) -> None:
+        if self.deferred and self.current_path is not None:
+            self.deferred = False
+            self.load(doc_url(self.current_path, "", self.host))
 
     def reload_document(self) -> None:
         """Re-render the current document, keeping the scroll position."""
+        if self.deferred:
+            return  # will be rendered from disk when it is first shown
         self._pending_scroll = self._page.scrollPosition()
         # Rebuild the URL from state: url() is still empty if the first load
         # hasn't committed yet.
@@ -393,6 +410,8 @@ class DocumentView(QWebEngineView):
             self.load(welcome_url())
 
     def set_doc_theme(self, doc_theme: str) -> None:
+        if self.deferred:
+            return  # the page is built with the current theme when it loads
         self._page.runJavaScript(f"window.mdviewSetTheme && window.mdviewSetTheme({json.dumps(doc_theme)})")
 
     def scroll_to_anchor(self, anchor: str) -> None:

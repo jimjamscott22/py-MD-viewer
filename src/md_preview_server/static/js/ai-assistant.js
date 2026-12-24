@@ -8,7 +8,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const aiInput = document.getElementById("ai-assistant-input");
     const aiHistory = document.getElementById("ai-assistant-history");
     const aiSubmitBtn = document.getElementById("ai-assistant-submit");
-    const docPathEl = document.querySelector(".doc-path");
+    const docPathEl = document.getElementById("copy-path-btn");
 
     if (!aiForm) return;
 
@@ -20,7 +20,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         // Use the active editor tab's in-memory content, including unsaved edits.
         // Outside edit mode, fall back to the current document's saved content.
-        let filepath = docPathEl ? docPathEl.textContent.trim() : "";
+        let filepath = docPathEl ? docPathEl.getAttribute("data-path") : "";
         let documentContent = "";
         const editor = window.mdEditor;
         const editorActive = editor && editor.isActive();
@@ -37,7 +37,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (!editorActive) {
             try {
-                const res = await fetch(`/api/content/${filepath}`);
+                const res = await fetch(`/api/content/${window.mdvUtil.encodePath(filepath)}`);
                 if (res.ok) {
                     const data = await res.json();
                     documentContent = data.content;

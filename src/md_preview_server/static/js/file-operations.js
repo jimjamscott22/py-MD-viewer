@@ -3,10 +3,12 @@
  */
 (function () {
     // --- Sidebar tree rendering ---
-    function escapeHtmlStr(text) {
-        var div = document.createElement("div");
-        div.textContent = text;
-        return div.innerHTML;
+    var encodePath = window.mdvUtil.encodePath;
+    var escapeHtmlStr = window.mdvUtil.escapeHtml;
+
+    // File path of the sidebar row a button sits in.
+    function rowPath(btn) {
+        return btn.closest("[data-path]").getAttribute("data-path");
     }
 
     // --- Quick Access: Recent Files & Favorites ---
@@ -26,10 +28,6 @@
         try { return JSON.parse(localStorage.getItem('mdv-favorites') || '[]'); } catch(e) { return []; }
     }
 
-    function isFavorite(path) {
-        return getFavorites().some(function(f) { return f.path === path; });
-    }
-
     function toggleFavorite(path, name) {
         var favs = getFavorites();
         var idx = -1;
@@ -44,11 +42,11 @@
         var collapsed = localStorage.getItem(key) === '1';
         var html = '<div class="sidebar-section sidebar-section-quick' + (collapsed ? ' collapsed' : '') + '">';
         html += '<h3 class="sidebar-section-heading" data-collapse-key="' + key + '">' + escapeHtmlStr(title) + '</h3>';
-        html += '<ul class="quick-access-list">';
+        html += '<ul class="file-tree quick-access-list">';
         items.forEach(function(f) {
             html += '<li class="file">';
             html += '<span class="icon file-icon"></span>';
-            html += '<a href="/view/' + encodeURI(f.path) + '" title="' + escapeHtmlStr(f.path) + '">' + escapeHtmlStr(f.name) + '</a>';
+            html += '<a href="/view/' + encodePath(f.path) + '" title="' + escapeHtmlStr(f.path) + '">' + escapeHtmlStr(f.name) + '</a>';
             html += '<span class="file-actions">';
             html += '<button class="file-action-btn" data-action="' + actionAttr + '" data-path="' + escapeHtmlStr(f.path) + '" title="' + actionTitle + '">' + actionIcon + '</button>';
             html += '</span></li>';
@@ -66,31 +64,59 @@
         var recent = getRecentFiles();
         if (recent.length > 0) html += renderQuickSectionHTML('Recent', recent, 'remove-recent', '&times;', 'Remove');
         container.innerHTML = html;
+        markPinned();
     }
 
-    function renderTreeHTML(tree, currentPath) {
+    // The server renders every star empty; favorites live in localStorage.
+    function markPinned() {
+        var pinned = new Set(getFavorites().map(function (f) { return f.path; }));
+        document.querySelectorAll(".pin-btn").forEach(function (btn) {
+            var on = pinned.has(rowPath(btn));
+            btn.textContent = on ? "\u2605" : "\u2606";
+            btn.title = on ? "Unpin" : "Pin to favorites";
+        });
+    }
+
+    // Folder paths the user collapsed, so a refresh doesn't open them again.
+    function collapsedFolders() {
+        var found = new Set();
+        document.querySelectorAll("#sidebar-tree .directory.collapsed").forEach(function (el) {
+            found.add(folderPath(el));
+        });
+        return found;
+    }
+
+    function folderPath(el) {
+        var parts = [];
+        for (; el; el = el.parentElement.closest(".directory")) {
+            parts.unshift(el.querySelector(".name").textContent);
+        }
+        return parts.join("/");
+    }
+
+    function renderTreeHTML(tree, currentPath, collapsed, prefix) {
         var keys = Object.keys(tree).sort();
         var html = '<ul class="file-tree">';
         keys.forEach(function (name) {
             var node = tree[name];
             if (typeof node === "object" && node !== null) {
-                html += '<li class="directory">';
+                var folder = prefix + name;
+                html += '<li class="directory' + (collapsed.has(folder) ? ' collapsed' : '') + '">';
                 html += '<span class="folder-toggle" onclick="this.parentElement.classList.toggle(\'collapsed\')">';
                 html += '<span class="icon folder-icon"></span>';
                 html += '<span class="name">' + escapeHtmlStr(name) + '</span>';
                 html += '</span>';
-                html += renderTreeHTML(node, currentPath);
+                html += renderTreeHTML(node, currentPath, collapsed, folder + "/");
                 html += '</li>';
             } else {
                 var isActive = node === currentPath ? " active" : "";
                 html += '<li class="file' + isActive + '" data-path="' + escapeHtmlStr(node) + '">';
                 html += '<span class="icon file-icon"></span>';
-                html += '<a href="/view/' + encodeURI(node) + '">' + escapeHtmlStr(name) + '</a>';
-                var pinned = isFavorite(node);
+                html += '<a href="/view/' + encodePath(node) + '">' + escapeHtmlStr(name) + '</a>';
                 html += '<span class="file-actions">';
-                html += '<button class="file-action-btn pin-btn" data-action="pin" data-path="' + escapeHtmlStr(node) + '" data-name="' + escapeHtmlStr(name) + '" title="' + (pinned ? 'Unpin' : 'Pin to favorites') + '">' + (pinned ? '&#x2605;' : '&#x2606;') + '</button>';
-                html += '<button class="file-action-btn" data-action="rename" data-path="' + escapeHtmlStr(node) + '" title="Rename">&#x270F;</button>';
-                html += '<button class="file-action-btn" data-action="delete" data-path="' + escapeHtmlStr(node) + '" title="Delete">&#x2716;</button>';
+                html += '<button class="file-action-btn pin-btn" data-action="pin" title="Pin to favorites">&#x2606;</button>';
+                html += '<button class="file-action-btn" data-action="rename" title="Rename">&#x270F;</button>';
+                html += '<button class="file-action-btn" data-action="delete" title="Delete">&#x2716;</button>';
                 html += '</span>';
                 html += '</li>';
             }
@@ -106,19 +132,27 @@
                 var sidebarTree = document.getElementById("sidebar-tree");
                 if (!sidebarTree) return;
                 // Detect current filepath from the active file or URL
-                var currentPath = "";
-                var match = window.location.pathname.match(/^\/view\/(.+)/);
-                if (match) currentPath = decodeURI(match[1]);
+                var currentPath = window.mdvUtil.currentPath();
                 var html = '<div class="sidebar-section"><h3>Files</h3>';
                 if (data.tree && Object.keys(data.tree).length > 0) {
-                    html += renderTreeHTML(data.tree, currentPath);
+                    html += renderTreeHTML(data.tree, currentPath, collapsedFolders(), "");
                 } else {
                     html += '<p class="empty-message">No markdown files found.</p>';
                 }
                 html += '</div>';
                 sidebarTree.innerHTML = html;
                 renderQuickAccessSections();
+            })
+            .catch(function (error) {
+                console.warn("Sidebar refresh failed", error);
             });
+    }
+
+    // Deleting a folder or a git checkout sends an event per file.
+    var _refreshTimer = null;
+    function scheduleSidebarRefresh() {
+        clearTimeout(_refreshTimer);
+        _refreshTimer = setTimeout(refreshSidebar, 200);
     }
 
     // Expose globally for editor.js
@@ -193,7 +227,7 @@
                     if (data.success) {
                         closeModal("new-file-modal");
                         showToast("Created " + data.path, "success");
-                        window.location.href = "/view/" + encodeURI(data.path);
+                        window.location.href = "/view/" + encodePath(data.path);
                     } else {
                         showToast(data.error || "Failed to create file", "error");
                     }
@@ -212,7 +246,7 @@
         if (!btn) return;
         e.preventDefault();
         e.stopPropagation();
-        _renamePath = btn.getAttribute("data-path");
+        _renamePath = rowPath(btn);
         document.getElementById("rename-old-path").value = _renamePath;
         document.getElementById("rename-new-path").value = _renamePath;
         openModal("rename-modal");
@@ -239,7 +273,7 @@
                     if (data.success) {
                         closeModal("rename-modal");
                         showToast("Renamed to " + data.new_path, "success");
-                        window.location.href = "/view/" + encodeURI(data.new_path);
+                        window.location.href = "/view/" + encodePath(data.new_path);
                     } else {
                         showToast(data.error || "Failed to rename", "error");
                     }
@@ -258,7 +292,7 @@
         if (!btn) return;
         e.preventDefault();
         e.stopPropagation();
-        _deletePath = btn.getAttribute("data-path");
+        _deletePath = rowPath(btn);
         document.getElementById("delete-file-name").textContent = _deletePath;
         openModal("delete-modal");
     });
@@ -306,11 +340,8 @@
         if (pinBtn) {
             e.preventDefault();
             e.stopPropagation();
-            toggleFavorite(pinBtn.getAttribute("data-path"), pinBtn.getAttribute("data-name"));
-            // Update star icon inline without full refresh
-            var pinned = isFavorite(pinBtn.getAttribute("data-path"));
-            pinBtn.innerHTML = pinned ? '&#x2605;' : '&#x2606;';
-            pinBtn.title = pinned ? 'Unpin' : 'Pin to favorites';
+            var pinPath = rowPath(pinBtn);
+            toggleFavorite(pinPath, pinPath.split("/").pop());
             return;
         }
         // Remove from favorites
@@ -339,7 +370,13 @@
     var dragCounter = 0;
     var overlay = document.getElementById("upload-overlay");
 
+    // Only react to files from outside: text dragged inside the editor is its own.
+    function hasFiles(e) {
+        return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0;
+    }
+
     document.addEventListener("dragenter", function (e) {
+        if (!hasFiles(e)) return;
         e.preventDefault();
         dragCounter++;
         if (dragCounter === 1) {
@@ -348,6 +385,7 @@
     });
 
     document.addEventListener("dragleave", function (e) {
+        if (!hasFiles(e)) return;
         e.preventDefault();
         dragCounter--;
         if (dragCounter === 0) {
@@ -356,10 +394,12 @@
     });
 
     document.addEventListener("dragover", function (e) {
+        if (!hasFiles(e)) return;
         e.preventDefault();
     });
 
     document.addEventListener("drop", function (e) {
+        if (!hasFiles(e)) return;
         e.preventDefault();
         dragCounter = 0;
         overlay.style.display = "none";
@@ -407,7 +447,7 @@
             var data = JSON.parse(event.data);
 
             if (data.type === "tree_changed") {
-                refreshSidebar();
+                scheduleSidebarRefresh();
                 return;
             }
 
@@ -426,9 +466,8 @@
 
     // Auto-track current view page in recent files
     (function() {
-        var match = window.location.pathname.match(/^\/view\/(.+)/);
-        if (match) {
-            var path = decodeURI(match[1]);
+        var path = window.mdvUtil.currentPath();
+        if (path) {
             var name = path.split('/').pop();
             addToRecentFiles(path, name);
         }

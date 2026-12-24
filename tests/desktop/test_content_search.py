@@ -84,6 +84,7 @@ def test_background_work_does_not_block_gui_and_stale_results_are_ignored(qapp, 
 
 
 def test_search_refreshes_on_disk_changes_and_folder_switch(window, tmp_path, helpers):
+    window.open_content_search()
     window.search_panel.edit.setText("needle")
     assert helpers.wait_until(lambda: window.search_panel.results.count() == 2)
     (tmp_path / "extra.md").write_text("needle", encoding="utf-8")

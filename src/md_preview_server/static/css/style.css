@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,700;1,400&display=swap');
-
 *,
 *::before,
 *::after {
@@ -468,6 +466,14 @@ pre {
 
 .sidebar-section h3::before {
     content: '# ';
+}
+
+.sidebar-section h3.sidebar-section-heading {
+    cursor: pointer;
+}
+
+.sidebar-section-quick.collapsed .quick-access-list {
+    display: none;
 }
 
 /* ─────────────────────────────────────────────
@@ -1787,7 +1793,7 @@ mark {
     border-left-color: var(--color-success);
 }
 
-.toast.toast-out {
+.toast.toast-fade {
     animation: toast-out 0.2s ease forwards;
 }
 
@@ -1970,7 +1976,7 @@ mark {
     flex-shrink: 0;
 }
 
-.tab {
+.tab-item {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -1986,18 +1992,18 @@ mark {
     user-select: none;
 }
 
-.tab:hover {
+.tab-item:hover {
     background: rgba(0, 255, 65, 0.05);
     color: var(--color-text);
 }
 
-.tab.active {
+.tab-item.tab-active {
     color: var(--color-accent);
     border-bottom-color: var(--color-accent);
     background: rgba(0, 255, 65, 0.05);
 }
 
-.tab-close {
+.tab-close-btn {
     background: none;
     border: none;
     cursor: pointer;
@@ -2009,10 +2015,58 @@ mark {
     transition: color 0.1s, background 0.1s;
 }
 
-.tab-close:hover {
+.tab-close-btn:hover {
     color: var(--color-danger);
     background: rgba(255, 51, 51, 0.1);
 }
+
+.tab-dirty {
+    margin-left: 5px;
+    color: var(--color-accent);
+}
+
+.btn-primary.unsaved::after {
+    content: ' ●';
+}
+
+/* Hides the buttons but not the group holding the toggle itself. */
+.fmt-toolbar-hidden .fmt-group:not(.fmt-group-right) {
+    display: none;
+}
+
+/* ─────────────────────────────────────────────
+   DOCUMENT OUTLINE
+───────────────────────────────────────────── */
+.doc-outline {
+    max-height: calc(100vh - 160px);
+    overflow-y: auto;
+}
+
+.doc-outline-list {
+    list-style: none;
+}
+
+.doc-outline-item a {
+    display: block;
+    padding: 5px 8px;
+    border-left: 2px solid transparent;
+    color: var(--color-text-secondary);
+    font-size: 0.82rem;
+}
+
+.doc-outline-item a:hover,
+.doc-outline-item a.is-active {
+    color: var(--color-accent);
+    border-left-color: var(--color-accent);
+    text-decoration: none;
+}
+
+.doc-outline-item.depth-2 a { padding-left: 20px; }
+
+.doc-outline-item.depth-3 a,
+.doc-outline-item.depth-4 a,
+.doc-outline-item.depth-5 a,
+.doc-outline-item.depth-6 a { padding-left: 32px; }
 
 /* ─────────────────────────────────────────────
    VERSION HISTORY PANEL
@@ -2053,27 +2107,27 @@ mark {
     padding: 6px 0;
 }
 
-.history-item {
+.history-entry {
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: 3px;
     padding: 10px 14px;
-    cursor: pointer;
     border-bottom: 1px solid var(--color-border);
     transition: background 0.1s;
 }
 
-.history-item:hover {
+.history-entry:hover {
     background: rgba(0, 255, 65, 0.05);
 }
 
-.history-item-time {
+.history-label {
     font-size: 0.75rem;
     color: var(--color-accent);
     font-family: var(--font-mono);
 }
 
-.history-item-preview {
+.history-chars {
     font-size: 0.78rem;
     color: var(--color-text-secondary);
     white-space: nowrap;
@@ -2245,7 +2299,7 @@ mark {
 :root[data-low-effects="true"] .modal,
 :root[data-low-effects="true"] .upload-overlay-content,
 :root[data-low-effects="true"] .toast,
-:root[data-low-effects="true"] .toast.toast-out,
+:root[data-low-effects="true"] .toast.toast-fade,
 :root[data-low-effects="true"] .editor-status::before,
 :root[data-low-effects="true"] .ai-loading {
     animation: none;

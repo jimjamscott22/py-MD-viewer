@@ -1,9 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en"{% if low_effects %} data-low-effects="true"{% endif %}>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}md-view{% endblock %}</title>
+    {# Loaded without blocking: offline, a blocking font request stalls the page. #}
+    {{ font_link|safe }}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/codehilite.css') }}">
     {% block extra_head %}{% endblock %}
@@ -150,7 +152,7 @@
     <!-- Toast notifications -->
     <div class="toast-container" id="toast-container"></div>
 
-    <script src="{{ url_for('static', filename='js/navigation.js') }}?v=2"></script>
+    <script src="{{ url_for('static', filename='js/navigation.js') }}"></script>
     <script src="{{ url_for('static', filename='js/file-operations.js') }}"></script>
     <script src="{{ url_for('static', filename='js/directory-picker.js') }}"></script>
     <script>

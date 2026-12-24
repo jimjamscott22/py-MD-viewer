@@ -1,6 +1,9 @@
 """Flask application for the Markdown preview server."""
 
+import argparse
+import html
 import json
+import mimetypes
 import os
 import queue
 import threading
@@ -9,14 +12,15 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flask import Flask, Response, abort, jsonify, render_template, request
+from flask import Flask, Response, abort, jsonify, render_template, request, send_file
+from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
 
 from md_preview_core.files import (
     EXCLUDED_DIRS,
     PathOutsideBaseError,
     build_file_tree,
-    count_markdown_files as _count_markdown_files,
+    count_markdown_files_within as _count_markdown_files_within,
     get_file_list,
     invalidate_file_cache,
     scan_files as _scan_files,
@@ -35,7 +39,7 @@ from md_preview_core.storage import (
     read_text_stable,
     revision_from_stat,
 )
-from md_preview_core.watcher import start_watcher, stop_watcher
+from md_preview_core.watcher import start_watcher, stop_watcher, watch_is_partial
 
 _subscribers: list[queue.Queue] = []
 _subscribers_lock = threading.Lock()
@@ -44,6 +48,15 @@ _current_observer = None
 
 _MAX_CONTENT_SEARCH_WORKERS = 8
 _MAX_CONTENT_SEARCH_RESULTS = 50
+# The directory picker counts files below each folder it shows. Counting all of
+# / or a home folder takes many seconds from an SD card, so stop early.
+_PICKER_COUNT_SECONDS = 0.3
+
+_FONT_LINK = (
+    '<link rel="stylesheet" media="print" onload="this.media=\'all\'" '
+    'href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:'
+    'ital,wght@0,300;0,400;0,500;0,700;1,400&amp;display=swap">'
+)
 
 # Pool used to parallelize per-file content search. Created once at
 # import time; worker threads are daemons and exit with the process.
@@ -92,6 +105,30 @@ def validate_path(base_dir: Path, rel_path: str) -> Path:
         abort(403)
 
 
+def _is_raspberry_pi() -> bool:
+    # Asked here, not in the browser: Chromium reports "Linux x86_64" on a Pi.
+    try:
+        return "Raspberry Pi" in Path("/proc/device-tree/model").read_text(errors="replace")
+    except OSError:
+        return False
+
+
+def _json_safe(value):
+    """Frontmatter with string keys: YAML also allows ``on:`` (True), dates…"""
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_json_safe(item) for item in value]
+    if value is None or isinstance(value, (str, int, float)):
+        return value
+    return str(value)
+
+
+def _is_media(path: Path) -> bool:
+    mime = mimetypes.guess_type(path.name)[0] or ""
+    return mime.startswith(("image/", "audio/", "video/")) or mime == "application/pdf"
+
+
 def create_app(base_dir: Path | None = None) -> Flask:
     """Create and configure the Flask application."""
     app = Flask(
@@ -110,7 +147,22 @@ def create_app(base_dir: Path | None = None) -> Flask:
         + (static_css / "codehilite.css").read_text(encoding="utf-8")
     )
 
+    low_effects = _is_raspberry_pi()
+
+    @app.context_processor
+    def template_globals():
+        return {"font_link": _FONT_LINK, "low_effects": low_effects}
+
     # --- Static asset cache headers ---
+    @app.url_defaults
+    def version_static_files(endpoint, values):
+        """Put the mtime in static URLs so an upgrade is never hidden by the cache."""
+        if endpoint == "static" and "filename" in values:
+            try:
+                values["v"] = int((Path(app.static_folder) / values["filename"]).stat().st_mtime)
+            except OSError:
+                pass  # the request itself will report the missing file
+
     @app.after_request
     def add_cache_headers(response):
         if request.path.startswith("/static/"):
@@ -119,6 +171,22 @@ def create_app(base_dir: Path | None = None) -> Flask:
             else:
                 response.headers["Cache-Control"] = "public, max-age=3600"
         return response
+
+    # --- Errors: the frontend expects JSON from every /api/ route ---
+    @app.errorhandler(HTTPException)
+    def http_error(error):
+        if request.path.startswith("/api/"):
+            return jsonify({"success": False, "error": error.description}), error.code
+        return error
+
+    @app.errorhandler(OSError)
+    def os_error(error):
+        app.logger.warning("%s %s failed: %s", request.method, request.path, error)
+        code = 403 if isinstance(error, PermissionError) else 500
+        message = error.strerror or str(error)
+        if request.path.startswith("/api/"):
+            return jsonify({"success": False, "error": message}), code
+        return message, code
 
     # --- Page routes ---
 
@@ -133,6 +201,9 @@ def create_app(base_dir: Path | None = None) -> Flask:
         target = validate_path(base, filepath)
         if not target.exists() or not target.is_file():
             abort(404)
+        if target.suffix.lower() != ".md" and _is_media(target):
+            # Images referenced relatively from a document.
+            return send_file(target, conditional=True, max_age=0)
         try:
             content, metadata = render_markdown_cached_with_meta(target)
         except UnicodeDecodeError:
@@ -336,6 +407,8 @@ def create_app(base_dir: Path | None = None) -> Flask:
         old_target = validate_path(base, old_path)
         new_target = validate_path(base, new_path)
 
+        if old_target.suffix.lower() != ".md":
+            return jsonify({"success": False, "error": "Only .md files can be renamed"}), 400
         if not old_target.exists():
             return jsonify({"success": False, "error": "Source file not found"}), 404
         if new_target.exists():
@@ -372,6 +445,9 @@ def create_app(base_dir: Path | None = None) -> Flask:
             if not target.is_file():
                 errors.append({"path": p, "error": "Not a file"})
                 continue
+            if target.suffix.lower() != ".md":
+                errors.append({"path": p, "error": "Only .md files can be deleted"})
+                continue
             target.unlink()
             deleted.append(p)
 
@@ -401,13 +477,14 @@ def create_app(base_dir: Path | None = None) -> Flask:
         except PermissionError:
             return jsonify({"success": False, "error": "Permission denied"}), 403
 
-        md_count = _count_markdown_files(browse_path)
+        md_count, count_complete = _count_markdown_files_within(browse_path, _PICKER_COUNT_SECONDS)
 
         return jsonify({
             "current": str(browse_path),
             "parent": parent,
             "directories": dirs,
             "md_count": md_count,
+            "md_count_complete": count_complete,
         })
 
     @app.route("/api/set-base-directory", methods=["POST"])
@@ -429,7 +506,7 @@ def create_app(base_dir: Path | None = None) -> Flask:
         with _watcher_lock:
             if _current_observer:
                 stop_watcher(_current_observer)
-            _current_observer = start_watcher(new_base, notify_clients)
+            _current_observer = _start_watcher(new_base)
 
         notify_tree_changed()
         files = get_file_list(new_base)
@@ -549,8 +626,8 @@ def create_app(base_dir: Path | None = None) -> Flask:
     def api_preview():
         data = request.get_json(silent=True) or {}
         content = data.get("content", "")
-        html, metadata = render_markdown_with_meta(content)
-        return jsonify({"html": html, "metadata": metadata})
+        rendered, metadata = render_markdown_with_meta(content)
+        return jsonify({"html": rendered, "metadata": _json_safe(metadata)})
 
     @app.route("/api/ai/ask", methods=["POST"])
     def api_ai_ask():
@@ -582,7 +659,7 @@ def create_app(base_dir: Path | None = None) -> Flask:
                 model=model,
                 messages=[
                     {"role": "system", "content": "You are a helpful Markdown document assistant. The user will provide the current content of their document for context. Provide helpful answers, summaries, grammar fixes, or markdown formatting suggestions based on their prompt."},
-                    {"role": "user", "content": f"Here is the current document content:\\n\\n{doc_content}\\n\\n---\\n\\nMy prompt: {prompt}"}
+                    {"role": "user", "content": f"Here is the current document content:\n\n{doc_content}\n\n---\n\nMy prompt: {prompt}"}
                 ],
                 max_tokens=600,
             )
@@ -610,7 +687,8 @@ def create_app(base_dir: Path | None = None) -> Flask:
             '<html lang="en">\n<head>\n'
             '<meta charset="UTF-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
-            f"<title>{target.stem}</title>\n"
+            f"<title>{html.escape(target.stem)}</title>\n"
+            f"{_FONT_LINK}\n"
             f"<style>{export_css}</style>\n"
             "<style>body{max-width:800px;margin:2rem auto;padding:0 1rem;}</style>\n"
             "</head>\n<body>\n"
@@ -618,7 +696,7 @@ def create_app(base_dir: Path | None = None) -> Flask:
             "</body>\n</html>"
         )
 
-        filename = secure_filename(target.stem) + ".html"
+        filename = (secure_filename(target.stem) or "document") + ".html"
         return Response(
             standalone,
             mimetype="text/html",
@@ -628,20 +706,41 @@ def create_app(base_dir: Path | None = None) -> Flask:
     return app
 
 
-def main() -> None:
+def _start_watcher(base_dir: Path):
+    """Start live reload; browsing still works without it."""
+    try:
+        observer = start_watcher(base_dir, notify_clients)
+    except OSError as exc:
+        print(f"Live reload is off, cannot watch {base_dir}: {exc}")
+        return None
+    if watch_is_partial(observer):
+        print("This folder is very large: live reload only covers the folders nearest the top.")
+    return observer
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="md-preview", description="Preview the Markdown files in the current folder."
+    )
+    parser.add_argument("--port", type=int, default=8000, help="port to listen on (default: 8000)")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
     """Entry point for the md-preview command."""
     global _current_observer
+    args = _parse_args(argv)
     base_dir = Path.cwd()
     app = create_app(base_dir)
 
     with _watcher_lock:
-        _current_observer = start_watcher(base_dir, notify_clients)
+        _current_observer = _start_watcher(base_dir)
 
     print(f"Serving markdown files from: {base_dir}")
-    print("Open http://localhost:8000 in your browser")
+    print(f"Open http://localhost:{args.port} in your browser")
     print("Press Ctrl+C to stop\n")
 
-    app.run(host="127.0.0.1", port=8000, debug=False, threaded=True)
+    app.run(host="127.0.0.1", port=args.port, debug=False, threaded=True)
 
 
 if __name__ == "__main__":

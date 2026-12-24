@@ -67,7 +67,7 @@
                 currentBrowsePath = data.current;
                 dirPathInput.value = data.current;
                 dirCurrentPath.textContent = data.current;
-                dirInfo.textContent = data.md_count + " markdown file(s) in this directory";
+                dirInfo.textContent = data.md_count + (data.md_count_complete ? "" : "+") + " markdown file(s) in this directory";
 
                 var html = "";
                 if (data.parent) {

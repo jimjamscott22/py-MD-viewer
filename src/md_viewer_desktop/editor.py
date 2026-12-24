@@ -91,11 +91,11 @@ class MarkdownEditor(QPlainTextEdit):
         self.base_revision = revision
         self.setAccessibleName("Markdown source")
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
-        self.setTabStopDistance(self.fontMetrics().horizontalAdvance(" ") * 4)
         font = QFont(FONT_FAMILY)
         font.setStyleHint(QFont.StyleHint.Monospace)
         font.setPixelSize(theme.type["code"].size)
         self.setFont(font)
+        self.setTabStopDistance(self.fontMetrics().horizontalAdvance(" ") * 4)
         self.setCursorWidth(2)
         self.setPlainText(text)
         self.document().setModified(False)
@@ -105,6 +105,10 @@ class MarkdownEditor(QPlainTextEdit):
     @property
     def dirty(self) -> bool:
         return self.document().isModified()
+
+    def text(self) -> str:
+        """The exact buffer. ``toPlainText()`` turns no-break spaces into plain ones."""
+        return self.document().toRawText().replace("\u2029", "\n")
 
     def set_clean(self, revision: str) -> None:
         self.base_revision = revision

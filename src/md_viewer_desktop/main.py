@@ -91,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from PyQt6 import sip
         from PyQt6.QtWidgets import QApplication
+
+        from .single_instance import InstanceServer, send_to_running
     except ImportError as exc:  # pragma: no cover - depends on the environment
         print(
             "md-viewer: PyQt6 is not installed. Install the desktop extra:\n"
@@ -100,11 +102,15 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
+    # Before QtWebEngine is imported, so a file opened from the file manager
+    # reaches the running window without paying for a second browser engine.
+    if not args.new_instance and send_to_running(args.paths):
+        return 0
+
     from .document_view import register_scheme
     from .icons import app_icon
     from .main_window import MainWindow
     from .settings import Settings
-    from .single_instance import InstanceServer, send_to_running
     from .theme import load_fonts, load_theme
 
     # Custom URL schemes must be registered before QApplication exists.
@@ -118,8 +124,6 @@ def main(argv: list[str] | None = None) -> int:
 
     server = None
     if not args.new_instance:
-        if send_to_running(args.paths):
-            return 0
         server = InstanceServer()
         if not server.listen():  # pragma: no cover - socket dir not writable
             print("md-viewer: single-instance socket unavailable", file=sys.stderr)
