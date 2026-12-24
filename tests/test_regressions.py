@@ -213,6 +213,19 @@ def test_folders_created_later_count_towards_the_budget(tmp_path, watch, monkeyp
 # ── Server ──────────────────────────────────────────────────────────
 
 
+def test_svg_opened_directly_cannot_run_scripts(client, tmp_path):
+    (tmp_path / "i.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', encoding="utf-8"
+    )
+    response = client.get("/view/i.svg")
+    assert response.status_code == 200
+    assert response.mimetype == "image/svg+xml"
+    policy = response.headers.get("Content-Security-Policy", "")
+    assert "sandbox" in policy and "default-src 'none'" in policy
+    assert "allow-scripts" not in policy
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+
+
 def test_relative_image_is_served(client, tmp_path):
     (tmp_path / "i.png").write_bytes(b"\x89PNG\r\n\x1a\n\xff")
     response = client.get("/view/i.png")

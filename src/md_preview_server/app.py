@@ -235,7 +235,14 @@ def create_app(base_dir: Path | None = None) -> Flask:
             abort(404)
         if target.suffix.lower() != ".md" and _is_media(target):
             # Images referenced relatively from a document.
-            return send_file(target, conditional=True, max_age=0)
+            response = send_file(target, conditional=True, max_age=0)
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            if response.mimetype == "image/svg+xml":
+                # An SVG opened directly is a page: without this its scripts could call the API.
+                response.headers["Content-Security-Policy"] = (
+                    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
+                )
+            return response
         try:
             content, metadata = render_markdown_cached_with_meta(target)
         except UnicodeDecodeError:
