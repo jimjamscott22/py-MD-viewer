@@ -192,6 +192,24 @@ def test_huge_folder_is_partly_watched_nearest_first(tmp_path, watch, monkeypatc
     assert watched(observer) == {str(tmp_path), str(tmp_path / "docs"), str(tmp_path / "docs" / "deep")}
 
 
+@linux_only
+def test_folders_created_later_count_towards_the_budget(tmp_path, watch, monkeypatch):
+    from md_preview_core import inotify
+
+    monkeypatch.setattr(inotify, "MAX_WATCHED_DIRS", 3)
+    root, source = tmp_path / "root", tmp_path / "source"
+    root.mkdir()
+    for index in range(6):
+        (source / f"d{index}").mkdir(parents=True)
+    events, observer = watch(root)
+    assert not watcher.watch_is_partial(observer)
+    shutil.copytree(source, root / "copy")
+    assert wait_for(lambda: watcher.watch_is_partial(observer))
+    assert len(watched(observer)) == 3
+    (root / "a.md").write_text("x", encoding="utf-8")
+    assert wait_for(lambda: any(event[0] == "a.md" for event in events))
+
+
 # ── Server ──────────────────────────────────────────────────────────
 
 

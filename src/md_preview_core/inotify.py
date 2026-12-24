@@ -71,16 +71,12 @@ class PrunedInotify(Inotify):
             return
         visible, hidden = (deque(found) for found in _subdirectories(path))
         while visible or hidden:
-            if len(self._wd_for_path) >= MAX_WATCHED_DIRS:
-                self.partial = True
-                return
             is_visible = bool(visible)
             current = (visible if is_visible else hidden).popleft()
             try:
                 self._add_watch(current, mask)
             except OSError as exc:
-                if exc.errno in (errno.ENOSPC, errno.EMFILE):  # per-user limit reached
-                    self.partial = True
+                if exc.errno == errno.ENOSPC:  # budget or per-user limit reached
                     return
                 continue  # deleted or unreadable since it was listed
             children, hidden_children = _subdirectories(current)
@@ -91,7 +87,15 @@ class PrunedInotify(Inotify):
         # Also called for folders created later; watchdog skips them on OSError.
         if not _EXCLUDED.isdisjoint(path[len(self._path):].split(b"/")):
             raise OSError(errno.EPERM, "excluded folder", path)
-        return super()._add_watch(path, mask)
+        if path not in self._wd_for_path and len(self._wd_for_path) >= MAX_WATCHED_DIRS:
+            self.partial = True
+            raise OSError(errno.ENOSPC, "watch budget reached", path)
+        try:
+            return super()._add_watch(path, mask)
+        except OSError as exc:
+            if exc.errno == errno.ENOSPC:
+                self.partial = True
+            raise
 
 
 class _PrunedBuffer(InotifyBuffer):
@@ -104,7 +108,10 @@ class _PrunedBuffer(InotifyBuffer):
 
 
 class PrunedInotifyEmitter(InotifyEmitter):
-    partial = False
+    @property
+    def partial(self) -> bool:
+        buffer = self._inotify
+        return buffer is not None and buffer._inotify.partial
 
     def on_thread_start(self) -> None:
         self._inotify = _PrunedBuffer(
@@ -112,7 +119,6 @@ class PrunedInotifyEmitter(InotifyEmitter):
             recursive=self.watch.is_recursive,
             event_mask=self.get_event_mask_from_filter(),
         )
-        self.partial = self._inotify._inotify.partial
 
 
 class PrunedInotifyObserver(BaseObserver):
