@@ -68,7 +68,6 @@ src/
       vendor/mermaid/       # vendored mermaid.min.js
       vendor/katex/         # vendored katex js/css/fonts
       page_template.html    # minimal HTML shell for rendered docs
-      icons/md-viewer.svg
     linux/
       md-viewer.desktop
       md-viewer.xml         # optional MIME glue
@@ -296,7 +295,7 @@ Notes for implementers:
 - **Editor (`QPlainTextEdit`):** background `panel`, text `ink`, caret `phosphor` (`setCursorWidth(2)` + palette `Text`), current-line highlight `ground`, line numbers `ink-muted`. The Markdown `QSyntaxHighlighter` uses the same colors as the Pygments style (headings `phosphor` 600, emphasis `ink` italic, code spans `amber`, links `teal`, list markers/quotes `ink-muted`).
 - **States:** unsaved tab `*` and the "changed on disk" bar in `amber`; save-conflict dialog uses `danger` only for the Overwrite button; live-reload success is silent (no green toasts).
 - **Icons:** Lucide at 16 px, stroke 1.5, recolored to `ink-muted` (hover `ink`, active `phosphor`) by replacing `currentColor` in the SVG before building the `QIcon`. Text glyphs (`›`, `●`, `▸`) are fine for status and disclosure.
-- **App icon / wordmark:** no logo exists yet. Until one does, the `md-viewer.svg` icon is a `phosphor` `›_` prompt on a `ground` square (`radius-md`) and the About dialog sets **jamielab** / **MD Viewer** in Plex Mono 600.
+- **App icon / wordmark:** The desktop and web apps share `src/md_preview_server/static/md-viewer.svg`. A folded `phosphor` M with `teal` facets forms a downward arrow on a black tile. The About dialog sets **jamielab** / **MD Viewer** in Plex Mono 600.
 - **Voice:** status and error strings are terse, factual, no exclamation marks or emoji (`reloaded · README.md`, `save failed: file changed on disk`).
 
 ## 5. Implementation phases

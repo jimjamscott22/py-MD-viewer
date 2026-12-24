@@ -44,7 +44,7 @@ echo "==> AppDir"
 mkdir -p "$APPDIR/usr/lib" "$APPDIR/usr/share/applications"
 cp -a "$BUILD/dist/md-viewer" "$APPDIR/usr/lib/md-viewer"
 LINUX=$ROOT/src/md_viewer_desktop/linux
-ICON=$ROOT/src/md_viewer_desktop/resources/icons/md-viewer.svg
+ICON=$ROOT/src/md_preview_server/static/md-viewer.svg
 # The same .desktop file --install-desktop uses; the AppImage tooling needs
 # Exec to be the bare command that AppRun provides.
 cp "$LINUX/md-viewer.desktop" "$APPDIR/md-viewer.desktop"

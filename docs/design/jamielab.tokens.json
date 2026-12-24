@@ -3,6 +3,7 @@
  "color": {"themes": [{"id": "dark", "name": "Terminal"}],
   "tokens": [
    {"name": "ground", "value": "#0b0f0e", "usage": "Page background — the terminal void everything sits on."},
+   {"name": "icon-background", "value": "#000000", "usage": "App icon tile."},
    {"name": "panel", "value": "#121816", "usage": "Cards, panes, code blocks and modals, one step up from ground."},
    {"name": "hairline", "value": "#2a3a34", "usage": "Decorative dividers and table rules only (1.6:1); never a control border — use edge."},
    {"name": "edge", "value": "#5a6f66", "usage": "Input, button and card-outline borders; 3:1+ on ground and panel."},

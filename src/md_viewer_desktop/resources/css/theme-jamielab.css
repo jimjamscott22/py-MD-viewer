@@ -32,6 +32,7 @@
 
 :root[data-theme="jamielab"] {
     --ground: #0b0f0e;
+    --icon-background: #000000;
     --panel: #121816;
     --hairline: #2a3a34;
     --edge: #5a6f66;

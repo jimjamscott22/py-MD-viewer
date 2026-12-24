@@ -143,7 +143,7 @@ def test_app_icon_is_up_to_date(jamielab):
     assert svg == theme.app_icon_svg(jamielab), (
         "md-viewer.svg is stale; run `uv run python -m md_viewer_desktop.theme`"
     )
-    assert jamielab.color["ground"] in svg and jamielab.color["phosphor"] in svg
+    assert jamielab.color["icon-background"] in svg and jamielab.color["phosphor"] in svg
     assert "<text" not in svg  # no font dependency on the host
 
 

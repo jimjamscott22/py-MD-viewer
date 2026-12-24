@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='md-viewer.svg') }}">
     <title>{% block title %}md-view{% endblock %}</title>
     {# Loaded without blocking: offline, a blocking font request stalls the page. #}
     {{ font_link|safe }}
