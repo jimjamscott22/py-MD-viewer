@@ -64,11 +64,15 @@ def validate_path(base_dir: Path, rel_path: str) -> Path:
     rel_path = rel_path.replace("\\", "/")
     if "\0" in rel_path:
         raise PathOutsideBaseError(rel_path)
-    resolved_base = base_dir.resolve()
-    target = (resolved_base / rel_path).resolve()
-    if not target.is_relative_to(resolved_base):
+    # realpath + startswith rather than is_relative_to: same result, and the
+    # form CodeQL recognises as a containment check.
+    base = os.path.realpath(base_dir)
+    target = os.path.realpath(os.path.join(base, rel_path))
+    if target == base:
+        return Path(base)
+    if not target.startswith(os.path.join(base, "")):
         raise PathOutsideBaseError(rel_path)
-    return target
+    return Path(target)
 
 
 def _iter_markdown_files(base_dir: Path, *, deadline: float | None = None):

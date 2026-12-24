@@ -267,6 +267,36 @@ def test_static_urls_follow_file_changes(client):
     assert "css/style.css?v=" in page
 
 
+@pytest.mark.parametrize(
+    ("host", "status"),
+    [("localhost:8000", 200), ("127.0.0.1:8000", 200), ("[::1]:8000", 200), ("evil.example:8000", 403),
+     ("localhost.evil.example", 403)],
+)
+def test_foreign_host_names_are_rejected(client, host, status):
+    assert client.get("/api/files", headers={"Host": host}).status_code == status
+
+
+@pytest.mark.parametrize(
+    ("origin", "status"),
+    [(None, 200), ("http://localhost:8000", 200), ("http://evil.example", 403), ("null", 403),
+     ("http://localhost:3000", 403)],
+)
+def test_other_websites_cannot_write(client, tmp_path, origin, status):
+    headers = {"Host": "localhost:8000"} | ({"Origin": origin} if origin else {})
+    response = client.post("/api/create", json={"path": "new.md"}, headers=headers)
+    assert response.status_code == status
+    assert (tmp_path / "new.md").exists() == (status == 200)
+
+
+def test_validate_path_blocks_sibling_with_same_prefix(tmp_path):
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "notes-private").mkdir()
+    base = tmp_path / "notes"
+    assert files.validate_path(base, "") == base.resolve()
+    with pytest.raises(files.PathOutsideBaseError):
+        files.validate_path(base, "../notes-private/a.md")
+
+
 # Hooks for scripts only; they need no styling of their own.
 UNSTYLED = {
     "name", "pin-btn", "search-mode-label", "fmt-toggle-btn", "tab-name", "history-restore-btn",

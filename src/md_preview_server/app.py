@@ -2,15 +2,18 @@
 
 import argparse
 import html
+import ipaddress
 import json
 import mimetypes
 import os
 import queue
+import socket
 import threading
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from flask import Flask, Response, abort, jsonify, render_template, request, send_file
 from werkzeug.exceptions import HTTPException
@@ -105,6 +108,25 @@ def validate_path(base_dir: Path, rel_path: str) -> Path:
         abort(403)
 
 
+def _is_own_host(host: str) -> bool:
+    """Whether a Host header names this machine rather than someone's domain.
+
+    A website can point its own domain at 127.0.0.1 (DNS rebinding) and would
+    then share an origin with this server. It cannot do that with an IP
+    address, ``localhost`` or this machine's name.
+    """
+    try:
+        name = (urlsplit(f"//{host}").hostname or "").lower()
+    except ValueError:
+        return False
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        machine = socket.gethostname().lower()
+        return name in {"localhost", machine, f"{machine}.local"}
+
+
 def _is_raspberry_pi() -> bool:
     # Asked here, not in the browser: Chromium reports "Linux x86_64" on a Pi.
     try:
@@ -171,6 +193,16 @@ def create_app(base_dir: Path | None = None) -> Flask:
             else:
                 response.headers["Cache-Control"] = "public, max-age=3600"
         return response
+
+    # --- Only this app's own pages may use the server ---
+    @app.before_request
+    def reject_other_sites():
+        if not _is_own_host(request.host):
+            abort(403, "Open this server by localhost, IP address or machine name.")
+        origin = request.headers.get("Origin")
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and origin is not None:
+            if urlsplit(origin).netloc != request.host:
+                abort(403, "Requests from other websites are not allowed.")
 
     # --- Errors: the frontend expects JSON from every /api/ route ---
     @app.errorhandler(HTTPException)
