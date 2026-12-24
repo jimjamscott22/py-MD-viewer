@@ -8,6 +8,7 @@ A local Markdown preview server with live reload, syntax highlighting, and a fil
 - Render markdown to styled HTML with GitHub-flavored styling
 - Syntax highlighting for code blocks (powered by Pygments)
 - Live preview with auto-reload when files change
+- Relative images in documents
 - Table of contents generation with `[TOC]` marker
 - Responsive two-column layout with collapsible sidebar
 - In-browser editor (CodeMirror) with live preview
@@ -74,7 +75,7 @@ uv run md-preview
 
 `uv run` executes the command inside the project's virtual environment without you needing to activate it first.
 
-Then open <http://localhost:8000> in your browser.
+Then open <http://localhost:8000> in your browser. If another program already uses port 8000, choose a different one with `uv run md-preview --port 8001`.
 
 The server watches for changes to `.md` files and automatically refreshes the browser when you save edits.
 
@@ -121,6 +122,14 @@ After that, double-clicking a `.md` file in Nautilus opens it in MD Viewer (in t
 
 On Ubuntu, Qt's xcb plugin needs `sudo apt install libxcb-cursor0`. If the document area stays blank (some VMs and NVIDIA setups), run with `--safe-mode` to disable GPU acceleration. On Wayland, `QT_QPA_PLATFORM=xcb` is the fallback if rendering glitches.
 
+### Raspberry Pi
+
+Both apps run on 64-bit Raspberry Pi OS; `uv sync --extra desktop` installs prebuilt ARM wheels.
+
+- **Large folders:** live reload watches at most 8,192 folders, visible folders nearest the top first, and skips `.git`, `node_modules`, `venv` and package caches such as `.cache`. The status bar (desktop) or terminal (web) says when a folder is only partly watched. Open a subfolder for full coverage, or press F5.
+- **Memory:** tabs restored from the last session load when you first open them.
+- **Web app effects:** glow, blur and scanlines are off by default on a Pi. Turn them back on under the 🎨 menu → **Low effects**.
+
 ### Install without cloning (Ubuntu / Linux)
 
 ```bash
@@ -130,7 +139,7 @@ uv tool install '.[desktop]'
 md-viewer --install-desktop
 
 # Option 2: a single-file AppImage (about 200 MB, no Python or uv needed)
-scripts/build-appimage.sh                    # writes dist/MD_Viewer-<version>-x86_64.AppImage
+scripts/build-appimage.sh                    # writes dist/MD_Viewer-<version>-<arch>.AppImage
 chmod +x dist/MD_Viewer-*.AppImage
 ./dist/MD_Viewer-*.AppImage --install-desktop   # menu entry points at the AppImage file
 ```

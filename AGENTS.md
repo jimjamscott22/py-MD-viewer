@@ -41,14 +41,14 @@ This is a local Flask server (`src/md_preview_server/`) that renders `.md` files
 
 **Core modules:**
 - `app.py` — Flask app factory (`create_app(base_dir)`) containing all routes and the `main()` CLI entrypoint. Routes are organized into phases (file listing, upload/create, rename/delete, directory picker, editor, export).
-- `renderer.py` — Converts markdown to HTML using `python-markdown` with extensions: `fenced_code`, `codehilite`, `tables`, `toc`, `sane_lists`, `smarty`. Provides both `render_markdown(text)` (uncached, for live preview) and `render_markdown_cached(filepath)` (keyed by path+mtime, max 200 entries).
-- `watcher.py` — Watchdog-based directory watcher with 0.5s debounce. Calls `notify_clients()` in `app.py` when `.md` files change.
+- `renderer.py` — Converts markdown to HTML using `python-markdown` with extensions: `fenced_code`, `codehilite`, `tables`, `toc`, `sane_lists`, `smarty`. Provides both `render_markdown(text)` (uncached, for live preview) and `render_markdown_cached(filepath)` (one entry per path, checked against mtime+size; max 200 entries or 16M characters).
+- `watcher.py` — Watchdog-based directory watcher with 0.5s debounce. Calls `notify_clients()` in `app.py` when `.md` files change. On Linux it uses `md_preview_core/inotify.py`, which skips `EXCLUDED_DIRS` and caps the number of watched folders; it extends watchdog internals, so `watchdog` is pinned to `<7`.
 
 **Live reload flow:** Browser connects to `/events` (SSE). `watcher.py` detects file changes → calls `notify_clients()` in `app.py` → pushes JSON events to all subscriber queues → browsers auto-reload.
 
 **Caching:** Two independent caches exist:
 1. File tree/list cache (`_file_cache` in `app.py`) — invalidated by `notify_clients()` on any file change.
-2. Render cache (`_render_cache` in `renderer.py`) — keyed by `(filepath, mtime)`, evicts oldest half when full.
+2. Render cache (`_render_cache` in `renderer.py`) — one entry per file, validated by mtime and size, evicts least recently used.
 
 **Security:** All user-supplied file paths go through `validate_path(base_dir, rel_path)` in `app.py`, which resolves and checks `is_relative_to(base_dir)` to prevent path traversal. The server only accepts `.md` files for all write operations.
 

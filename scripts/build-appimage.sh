@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build dist/MD_Viewer-<version>-x86_64.AppImage (Linux, x86_64).
+# Build dist/MD_Viewer-<version>-<arch>.AppImage for this machine (x86_64 or aarch64).
 #
 #   scripts/build-appimage.sh            # build the AppImage
 #   scripts/build-appimage.sh --bundle   # stop after the PyInstaller bundle
@@ -14,7 +14,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ROOT=$PWD
 BUILD=$ROOT/build/appimage
 APPDIR=$BUILD/MD_Viewer.AppDir
-ARCH=${ARCH:-x86_64}
+ARCH=${ARCH:-$(uname -m)}
 VERSION=$(uv run --extra desktop python -c 'import md_viewer_desktop as m; print(m.__version__)')
 
 rm -rf "$BUILD"

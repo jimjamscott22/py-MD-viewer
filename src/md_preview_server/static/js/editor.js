@@ -120,21 +120,9 @@ function initEditor(filepath) {
         toggleBtn.classList.remove("active");
         _isDirty = false;
 
-        // Refresh rendered content
-        var src = _cmView ? _cmView.state.doc.toString() : "";
-        fetch("/api/preview", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ content: src }),
-        })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                if (viewContainer) {
-                    viewContainer.innerHTML = data.html;
-                    if (window.renderDiagrams) window.renderDiagrams(viewContainer);
-                }
-            })
-            .catch(function() { location.reload(); });
+        // Render from disk: edits may have been discarded, and the active tab
+        // may have been a different file from the one this page shows.
+        location.reload();
     }
 
     // --- Save ---
@@ -144,6 +132,10 @@ function initEditor(filepath) {
         if ((e.ctrlKey || e.metaKey) && e.key === "s") {
             if (window._editorActive) { e.preventDefault(); doSave(); }
         }
+    });
+
+    window.addEventListener("beforeunload", function(e) {
+        if (_tabs.some(function(t) { return t.isDirty; })) e.preventDefault();
     });
 
     function doSave() {
@@ -244,6 +236,14 @@ function initEditor(filepath) {
                     if (tab.id === _activeTabId) {
                         if (statusEl) statusEl.textContent = "Conflict!";
                         if (!pendingEventWarned && window.showToast) window.showToast("File modified externally. Your edits are preserved.", "error");
+                    }
+                    // Without this, every later save would conflict again.
+                    if (!isAutoSave && data.server_revision &&
+                            confirm(tab.filePath + " changed on disk since you opened it. Overwrite it with your version?")) {
+                        tab.revision = data.server_revision;
+                        tab.autoSaveConflicts = 0;
+                        saveTab(tab, "Manual save", false);
+                        if (!_autoSaveTimer) startAutoSave();
                     }
                     if (isAutoSave && tab.autoSaveConflicts >= 3) {
                         stopAutoSave();
@@ -567,7 +567,7 @@ function initEditor(filepath) {
         _tabs.push(tab);
         _renderTabBar();
         _activateTab(tabId);
-        fetch("/api/content/" + encodeURI(filePath))
+        fetch("/api/content/" + window.mdvUtil.encodePath(filePath))
             .then(function(r) {
                 if (!r.ok) throw new Error("Failed to load document");
                 return r.json();
@@ -684,7 +684,7 @@ function initEditor(filepath) {
         var href = link.getAttribute("href");
         if (!href || !href.startsWith("/view/")) return;
         e.preventDefault();
-        _openInNewTab(decodeURI(href.slice(6)));
+        _openInNewTab(decodeURIComponent(href.slice(6)));
     });
 
     // Expose tab helpers for module scripts

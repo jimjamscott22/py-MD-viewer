@@ -214,3 +214,4 @@ notes/*
 /.graphify/worktree.json
 /.graphify/needs_update
 /.graphify/store-state.json
+.claude/settings.local.json

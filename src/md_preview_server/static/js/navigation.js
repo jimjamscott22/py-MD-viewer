@@ -1,7 +1,29 @@
 /**
  * Sidebar navigation, search, theme controls, and view-page enhancements.
  */
+// Shared by every script on the page. encodeURI() leaves "#" and "?" alone, so
+// "C# notes.md" would link to "C"; quotes must be escaped inside attributes.
+window.mdvUtil = {
+    encodePath: function (path) {
+        return path.split("/").map(encodeURIComponent).join("/");
+    },
+    currentPath: function () {
+        var match = window.location.pathname.match(/^\/view\/(.+)/);
+        return match ? decodeURIComponent(match[1]) : "";
+    },
+    escapeHtml: function (text) {
+        return String(text)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+};
+
 (function () {
+    var encodePath = window.mdvUtil.encodePath;
+    var escapeHtml = window.mdvUtil.escapeHtml;
     var storageKey = "md-preview-theme";
     var effectsStorageKey = "md-preview-low-effects";
     var root = document.documentElement;
@@ -82,7 +104,12 @@
     }
 
     function initEffectsMode() {
-        var lowEffects = localStorage.getItem(effectsStorageKey) === "1";
+        var lowEffects = localStorage.getItem(effectsStorageKey);
+        // Glow, blur and the scanline overlay are costly on a Raspberry Pi, so
+        // the server turns low effects on there until the user chooses.
+        lowEffects = lowEffects === null
+            ? root.getAttribute("data-low-effects") === "true"
+            : lowEffects === "1";
         applyEffectsMode(lowEffects);
 
         if (!effectsModeToggle) {
@@ -171,6 +198,7 @@
 
         searchInput.addEventListener("keydown", function (event) {
             if (event.key === "Escape") {
+                clearTimeout(debounceTimer);
                 searchInput.value = "";
                 resetSearch();
                 searchInput.blur();
@@ -215,12 +243,17 @@
                             var modified = formatDate(file.modified);
                             html += '<li class="file">';
                             html += '<span class="icon file-icon"></span>';
-                            html += '<a href="/view/' + encodeURI(file.path) + '">' + escapeHtml(file.name) + '</a>';
+                            html += '<a href="/view/' + encodePath(file.path) + '">' + escapeHtml(file.name) + '</a>';
                             html += '<span class="file-meta" title="' + size + ' | ' + modified + '">' + size + '</span>';
                             html += "</li>";
                         });
                         html += "</ul>";
                         searchResults.innerHTML = html;
+                    })
+                    .catch(function () {
+                        if (requestId !== currentRequestId) { return; }
+                        resetSearch();
+                        if (window.showToast) { window.showToast("Search failed", "error"); }
                     });
             }
         }
@@ -237,10 +270,12 @@
 
         var html = "";
         results.forEach(function (result) {
-            var snippetHtml = escapeHtml(result.snippet)
-                .replace(highlightRe, "<mark>$1</mark>");
+            // Split first, escape second: matching inside "&lt;" breaks the entity.
+            var snippetHtml = result.snippet.split(highlightRe).map(function (part, index) {
+                return index % 2 ? "<mark>" + escapeHtml(part) + "</mark>" : escapeHtml(part);
+            }).join("");
             html += '<div class="search-content-result">';
-            html += '<a href="/view/' + encodeURI(result.path) + '">'
+            html += '<a href="/view/' + encodePath(result.path) + '">'
                 + escapeHtml(result.path) + ':' + escapeHtml(String(result.line_number)) + '</a>';
             html += '<div class="search-snippet">' + snippetHtml + '</div>';
             html += '</div>';
@@ -533,12 +568,6 @@
         return date.toLocaleDateString() + " " + date.toLocaleTimeString();
     }
 
-    function escapeHtml(text) {
-        var div = document.createElement("div");
-        div.textContent = text;
-        return div.innerHTML;
-    }
-
     function initExportMenu() {
         var menuBtn = document.getElementById("export-menu-btn");
         var menu = document.getElementById("export-menu");
@@ -578,7 +607,7 @@
                 var path = exportHtmlBtn.getAttribute("data-path");
                 if (!path) return;
                 var a = document.createElement("a");
-                a.href = "/api/export/html/" + encodeURI(path);
+                a.href = "/api/export/html/" + encodePath(path);
                 a.download = "";
                 document.body.appendChild(a);
                 a.click();
