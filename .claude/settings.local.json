@@ -31,5 +31,13 @@
       "Bash(\" /home/jimjamscozz/Desktop/GitHub-Repos/py-MD-viewer/src/md_preview_server/static/js/navigation.js)",
       "Bash(grep -n \"let \\\\|const \\\\|=>\\\\|`\" /home/jimjamscozz/Desktop/GitHub-Repos/py-MD-viewer/src/md_preview_server/static/js/navigation.js)"
     ]
+  },
+  "skillOverrides": {
+    "anthropic-skills:android-widget-builder": "name-only",
+    "anthropic-skills:deep-research": "name-only",
+    "anthropic-skills:docx": "name-only",
+    "anthropic-skills:pptx": "name-only",
+    "anthropic-skills:pdf": "name-only",
+    "anthropic-skills:docs": "name-only"
   }
 }
