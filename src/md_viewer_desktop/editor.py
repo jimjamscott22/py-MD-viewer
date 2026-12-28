@@ -29,6 +29,9 @@ class MarkdownHighlighter(QSyntaxHighlighter):
 
     def __init__(self, document: QTextDocument, theme: Theme):
         super().__init__(document)
+        self.set_theme(theme)
+
+    def set_theme(self, theme: Theme) -> None:
         color = theme.color
 
         def fmt(token: str, *, bold: bool = False, italic: bool = False) -> QTextCharFormat:
@@ -40,8 +43,8 @@ class MarkdownHighlighter(QSyntaxHighlighter):
             return f
 
         self._formats = {
-            "heading": fmt("phosphor", bold=True),
-            "marker": fmt("phosphor"),
+            "heading": fmt("ink", bold=True),
+            "marker": fmt("ink-muted"),
             "quote": fmt("ink-muted", italic=True),
             "rule": fmt("ink-muted"),
             "fence": fmt("ink-muted"),
@@ -98,9 +101,14 @@ class MarkdownEditor(QPlainTextEdit):
         self.setTabStopDistance(self.fontMetrics().horizontalAdvance(" ") * 4)
         self.setCursorWidth(2)
         self.setPlainText(text)
+        self.document().setDocumentMargin(theme.space["space-4"])
         self.document().setModified(False)
         self._highlighter = MarkdownHighlighter(self.document(), theme)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def set_theme(self, theme: Theme) -> None:
+        self._highlighter.set_theme(theme)
+        self._highlighter.rehighlight()
 
     @property
     def dirty(self) -> bool:

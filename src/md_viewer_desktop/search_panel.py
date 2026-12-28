@@ -49,9 +49,12 @@ class SearchPanel(QWidget):
         self.scope = QLabel("Open a folder to search", self)
         self.scope.setWordWrap(True)
         self.status = QLabel("Enter at least 2 characters", self)
+        for label in (self.scope, self.status):
+            label.setProperty("muted", True)
         self.results = QListWidget(self)
         self.results.setAccessibleName("Content search results")
         self.results.setWordWrap(True)
+        self.results.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         for widget in (self.edit, self.scope, self.status, self.results):
             layout.addWidget(widget)
         self._timer = QTimer(self)

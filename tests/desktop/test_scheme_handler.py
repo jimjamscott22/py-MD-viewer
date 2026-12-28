@@ -140,6 +140,14 @@ def test_print_css_is_light_and_print_only():
     assert 'href="mdview://app/css/print.css" media="print"' in page
 
 
+def test_paper_code_css_only_applies_to_paper():
+    response = resolve_request(None, "app", "/css/paper-code.css", "light")
+    rules = [line for line in response.body.decode().splitlines() if line.strip()]
+    assert response.mime == "text/css"
+    assert rules and all(line.startswith(':root[data-theme="light"] .codehilite') for line in rules)
+    assert "mdview://app/css/paper-code.css" in build_page(title="t", content="", doc_theme="light")
+
+
 def test_app_host_rejects_traversal():
     with pytest.raises(PathOutsideBaseError):
         resolve_request(None, "app", "/../theme.py", "jamielab")
@@ -149,7 +157,15 @@ def test_welcome_page():
     response = resolve_request(None, "app", "/welcome", "light")
     page = response.body.decode()
     assert 'data-theme="light"' in page
-    assert "no file open" in page
+    assert "Open file" in page and "Open folder" in page
+    assert "Files you open will be listed here" in page
+
+
+def test_welcome_page_escapes_recent_names(tmp_path):
+    name = "a & <b> #1.md"
+    page = resolve_request(None, "app", "/welcome", "", None, [tmp_path / name]).body.decode()
+    assert "<strong>a &amp; &lt;b&gt; #1.md</strong>" in page
+    assert "%20%26%20%3Cb%3E%20%231.md" in page
 
 
 def test_doc_url_round_trips_unicode_and_spaces():

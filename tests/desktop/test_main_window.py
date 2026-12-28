@@ -8,7 +8,7 @@ from PyQt6.QtGui import QDesktopServices
 
 from md_viewer_desktop import main as cli
 from md_viewer_desktop.main_window import DOC_THEMES, MainWindow
-from md_viewer_desktop.theme import load_theme
+from md_viewer_desktop.theme import load_paper_theme, load_theme
 
 
 @pytest.fixture
@@ -144,7 +144,9 @@ def test_jamielab_is_default_and_styles_chrome(window, qapp):
     assert window.doc_theme.key == "jamielab"
     assert "#39ff88" in qapp.styleSheet()
     window.set_theme("paper")
-    assert qapp.styleSheet() == ""
+    assert "#39ff88" not in qapp.styleSheet()
+    assert load_paper_theme().color["phosphor"] in qapp.styleSheet()
+    assert qapp.palette().window().color().lightness() > 200
     window.set_theme("jamielab")
     assert "#39ff88" in qapp.styleSheet()
 

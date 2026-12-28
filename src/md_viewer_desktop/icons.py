@@ -2,8 +2,7 @@
 
 The SVGs draw with ``stroke="currentColor"``. :func:`icon` swaps that for a
 colour per ``QIcon`` mode and thins the stroke to 1.5, so the chrome never
-carries a hand-typed hex: colours come from the :class:`~.theme.Theme`, or
-from the palette when the chrome is stock Fusion (Paper theme).
+carries a hand-typed hex: colours come from the :class:`~.theme.Theme`.
 """
 
 from __future__ import annotations
@@ -12,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PyQt6.QtCore import QByteArray, QSize
-from PyQt6.QtGui import QIcon, QPalette, QPixmap
+from PyQt6.QtGui import QIcon, QPixmap
 
 from .theme import APP_ICON_PATH, RESOURCES, Theme
 
@@ -31,17 +30,7 @@ class IconColors:
     @classmethod
     def from_theme(cls, t: Theme) -> "IconColors":
         c = t.color
-        return cls(normal=c["ink-muted"], active=c["ink"], selected=c["phosphor"], disabled=c["edge"])
-
-    @classmethod
-    def from_palette(cls, pal: QPalette) -> "IconColors":
-        Role, Group = QPalette.ColorRole, QPalette.ColorGroup
-        return cls(
-            normal=pal.color(Role.WindowText).name(),
-            active=pal.color(Role.WindowText).name(),
-            selected=pal.color(Role.Highlight).name(),
-            disabled=pal.color(Group.Disabled, Role.WindowText).name(),
-        )
+        return cls(normal=c["ink-muted"], active=c["ink"], selected=c["ink"], disabled=c["edge"])
 
 
 def icon_path(name: str) -> Path:
@@ -78,7 +67,7 @@ def icon(name: str, colors: IconColors) -> QIcon:
         for size in (ICON_SIZE, ICON_SIZE * 2):  # 2x for HiDPI
             result.addPixmap(_pixmap(_svg_with_size(svg, size), size), mode, QIcon.State.Off)
         if mode is QIcon.Mode.Normal:
-            # Checked toggles (e.g. the TOC button) show phosphor.
+            # Checked toggles (e.g. the TOC button) stand out in ink.
             on = recolor(source, colors.selected)
             for size in (ICON_SIZE, ICON_SIZE * 2):
                 result.addPixmap(_pixmap(_svg_with_size(on, size), size), mode, QIcon.State.On)

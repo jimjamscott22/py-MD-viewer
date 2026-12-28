@@ -1,27 +1,22 @@
 /* Page layout for the desktop web view. Colours come from style.css
    theme variables (and theme-jamielab.css); nothing is hard-coded here. */
 
+:root {
+    /* The bundled face; the web app's JetBrains Mono isn't available offline. */
+    --font-display: "IBM Plex Mono", ui-monospace, monospace;
+    --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
 body {
     display: block;
     min-height: 100vh;
 }
 
+/* About 76 characters of body text per line. */
 .doc {
-    max-width: 880px;
+    max-width: 736px;
     margin: 0 auto;
-    padding: 24px 24px 64px;
-}
-
-.doc-meta {
-    color: var(--color-text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    font-size: 0.72rem;
-    margin-bottom: 16px;
-}
-
-.doc-meta:empty {
-    display: none;
+    padding: 40px 24px 96px;
 }
 
 .frontmatter-card {
@@ -32,8 +27,86 @@ body {
     padding: 0;
 }
 
+.markdown-body > :first-child,
+.start > :first-child {
+    margin-top: 0;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+    font-weight: 600;
+    text-shadow: none;
+}
+
+.markdown-body h2 {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+.markdown-body ul > li::marker {
+    color: var(--color-text-secondary);
+    content: "–  ";
+}
+
+.markdown-body blockquote {
+    background: none;
+    border-left-width: 2px;
+}
+
+.markdown-body pre {
+    border: 0;
+}
+
+.markdown-body pre::before,
+.markdown-body hr::before {
+    display: none;
+}
+
+/* Rows are separated by rules, not boxed in a grid. */
+.markdown-body th,
+.markdown-body td {
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    padding: 8px 16px 8px 0;
+}
+
+.markdown-body th {
+    background: none;
+    border-bottom-color: var(--color-border-strong);
+    color: var(--color-text-secondary);
+    font-size: 1em;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.markdown-body tr:nth-child(even) td,
+.markdown-body tr:hover td {
+    background: none;
+}
+
 .markdown-body img {
     max-width: 100%;
+    border: 0;
+}
+
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+    border: 2px solid var(--color-bg);
+    border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--color-border-strong);
 }
 
 .doc-message {
@@ -43,4 +116,87 @@ body {
 
 .doc-message-error {
     color: var(--color-danger);
+}
+
+@media print {
+    .doc {
+        max-width: none;
+        padding: 0;
+    }
+}
+
+/* Start screen */
+.start-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.markdown-body .start-button {
+    border: 1px solid var(--color-border-strong);
+    border-radius: 2px;
+    color: var(--color-text);
+    padding: 6px 16px;
+    text-decoration: none;
+}
+
+.markdown-body .start-button:hover {
+    border-color: var(--color-text-secondary);
+}
+
+.markdown-body .start-button-primary {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-bg);
+}
+
+.start-button kbd {
+    font: inherit;
+    margin-left: 8px;
+    opacity: 0.75;
+}
+
+.start-note {
+    color: var(--color-text-secondary);
+}
+
+.markdown-body .start-list {
+    list-style: none;
+    padding: 0;
+}
+
+.markdown-body .start-list li {
+    border-bottom: 1px solid var(--color-border);
+    margin: 0;
+}
+
+.markdown-body .start-list li::marker {
+    content: "";
+}
+
+.markdown-body .start-recent {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 24px;
+    padding: 8px 0;
+    color: var(--color-text);
+    text-decoration: none;
+}
+
+.start-recent strong {
+    font-weight: 500;
+}
+
+.start-recent span {
+    color: var(--color-text-secondary);
+}
+
+.markdown-body .start-recent:hover strong {
+    color: var(--color-link);
+}
+
+:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
 }

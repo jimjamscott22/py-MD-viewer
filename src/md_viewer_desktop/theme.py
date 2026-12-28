@@ -25,6 +25,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 RESOURCES = Path(__file__).resolve().parent / "resources"
 TOKENS_PATH = RESOURCES / "design" / "jamielab.tokens.json"
+PAPER_TOKENS_PATH = RESOURCES / "design" / "paper.tokens.json"
 GENERATED_CSS_PATH = RESOURCES / "css" / "theme-jamielab.css"
 APP_ICON_PATH = RESOURCES.parents[1] / "md_preview_server" / "static" / "md-viewer.svg"
 
@@ -132,6 +133,11 @@ def load_theme(path: Path = TOKENS_PATH) -> Theme:
     )
 
 
+def load_paper_theme() -> Theme:
+    """Light chrome for the Paper document theme."""
+    return load_theme(PAPER_TOKENS_PATH)
+
+
 # ── Contrast (WCAG 2.x) ─────────────────────────────────────────────
 
 
@@ -231,6 +237,9 @@ def css_variables(t: Theme) -> str:
     lines += text_rule(f"{root} .markdown-body h2", ty["h2"])
     lines += text_rule(f"{root} .markdown-body code,\n{root} .markdown-body pre", ty["code"])
     lines += [
+        # Green is for the main action and the reading position, not for text.
+        *(f"{root} .markdown-body h{level} {{ color: {c['ink']}; }}" for level in range(1, 7)),
+        f"{root} .markdown-body code {{ color: {c['ink']}; }}",
         f"{root} .markdown-body pre code {{ font-size: inherit; line-height: inherit; }}",
         f"{root} .markdown-body pre,",
         f"{root} .codehilite {{",
@@ -239,7 +248,7 @@ def css_variables(t: Theme) -> str:
         f"    padding: {t.space['space-4']}px;",
         "}",
         f"{root} .codehilite pre {{ padding: 0; border: 0; margin: 0; }}",
-        f"{root} .doc-meta, {root} .frontmatter-item dt {{",
+        f"{root} .frontmatter-item dt {{",
         f"    font-size: {ty['label'].size}px;",
         f"    line-height: {ty['label'].line}px;",
         f"    font-weight: {ty['label'].weight};",
@@ -346,23 +355,31 @@ def codehilite_css(t: Theme, selector: str = ".codehilite") -> str:
 PRINT_CODE_STYLE = "default"  # Pygments' stock light style
 
 
-def print_code_css() -> str:
-    """Code colours for print/PDF, which always come out light-on-white.
-
-    Uses Pygments' built-in light style rather than jamielab tokens (the
-    tokens are dark-only). Served as ``mdview://app/css/print.css``.
-    """
+def _light_code_rules(selector: str) -> str:
+    """Pygments' built-in light style (the jamielab tokens are dark-only)."""
     from pygments.formatters import HtmlFormatter
 
     formatter = HtmlFormatter(style=PRINT_CODE_STYLE)
-    selector = ".markdown-body .codehilite"
     # "default" leaves plain names uncoloured; use the page text colour (the
-    # light theme's, when printing) instead of codehilite.css's dark greens.
+    # light theme's) instead of codehilite.css's dark greens.
     rules = [
         f"{selector}, {selector} * {{ color: var(--color-text); font-weight: normal; font-style: normal }}"
     ]
     rules += formatter.get_background_style_defs(selector) + formatter.get_token_style_defs(selector)
-    return "@media print {\n" + "\n".join(rules) + "\n}\n"
+    return "\n".join(rules) + "\n"
+
+
+def print_code_css() -> str:
+    """Code colours for print/PDF, which always come out light-on-white.
+
+    Served as ``mdview://app/css/print.css``.
+    """
+    return "@media print {\n" + _light_code_rules(".markdown-body .codehilite") + "}\n"
+
+
+def paper_code_css() -> str:
+    """Code colours for the Paper theme. Served as ``mdview://app/css/paper-code.css``."""
+    return _light_code_rules(':root[data-theme="light"] .codehilite')
 
 
 # ── App icon ────────────────────────────────────────────────────────
@@ -392,54 +409,75 @@ def write_app_icon(t: Theme, path: Path = APP_ICON_PATH) -> Path:
 # ── Qt chrome ───────────────────────────────────────────────────────
 
 _QSS_TEMPLATE = """
-* {{ font-family: "{family}"; font-size: {body_size}px; }}
-QMainWindow, QDockWidget {{ background: {ground}; color: {ink}; }}
-QDockWidget::title {{ background: {panel}; padding: {space_2}px {space_4}px;
-                     font-size: {label_size}px; font-weight: 500; }}
-QSplitter::handle, QMainWindow::separator {{ background: {hairline}; width: 1px; height: 1px; }}
-QTreeView, QListView, QPlainTextEdit, QLineEdit {{
-  background: {panel}; color: {ink}; border: 1px solid {edge}; border-radius: {radius_sm}px;
-  selection-background-color: {phosphor}; selection-color: {ground}; }}
-QTreeView::item {{ padding: {space_1}px {space_2}px; }}
-QTreeView::item:hover {{ color: {teal}; }}
-QTreeView::item:selected {{ background: {panel}; color: {teal}; border-left: 2px solid {teal}; }}
-QLineEdit {{ padding: {space_2}px; }}
-QLineEdit:focus, QPlainTextEdit:focus, QTreeView:focus {{ border: 2px solid {phosphor}; }}
-QPushButton {{ background: {panel}; color: {ink}; border: 1px solid {edge};
-              border-radius: {radius_sm}px; padding: {space_2}px {space_4}px; }}
-QPushButton:hover {{ border-color: {ink_muted}; }}
-QPushButton:focus {{ border: 2px solid {phosphor}; }}
-QPushButton[primary="true"] {{ background: {phosphor}; color: {ground}; border-color: {phosphor}; font-weight: 600; }}
-QPushButton[danger="true"]  {{ color: {danger}; border-color: {danger}; }}
-QTabBar::tab {{ background: {ground}; color: {ink_muted}; padding: {space_2}px {space_4}px;
-               border-bottom: 2px solid transparent; }}
-QTabBar::tab:selected {{ color: {ink}; border-bottom-color: {phosphor}; }}
-QTabBar::tab:hover {{ color: {ink}; }}
-QTabWidget::pane {{ border: 0; border-top: 1px solid {hairline}; }}
-QToolButton#tab-close {{ padding: 0; margin-left: {space_1}px; }}
-QToolBar {{ background: {ground}; border: 0; border-bottom: 1px solid {hairline};
-           padding: {space_1}px {space_2}px; spacing: {space_1}px; }}
-QToolBar::separator {{ background: {hairline}; width: 1px; margin: {space_1}px {space_2}px; }}
-QToolButton {{ background: transparent; color: {ink}; border: 1px solid transparent;
-              border-radius: {radius_sm}px; padding: {space_1}px; }}
-QToolButton:hover {{ border-color: {edge}; }}
-QToolButton:checked {{ background: {panel}; border-color: {edge}; }}
-QToolButton:focus {{ border: 2px solid {phosphor}; }}
-#find-bar {{ background: {panel}; border-top: 1px solid {hairline}; }}
-QMenuBar, QMenu, QStatusBar {{ background: {panel}; color: {ink}; }}
-QMenuBar::item:selected {{ background: {ground}; color: {phosphor}; }}
-QMenu {{ border: 1px solid {edge}; }} QMenu::item:selected {{ background: {phosphor}; color: {ground}; }}
-QMenu::item:disabled {{ color: {ink_muted}; }}
-QStatusBar {{ color: {ink_muted}; font-size: {small_size}px; border-top: 1px solid {hairline}; }}
-QStatusBar QLabel {{ color: {ink_muted}; font-size: {small_size}px; padding: 0 {space_2}px; }}
+* {{ font-family: "{family}"; font-size: {small_size}px; }}
+QMainWindow, QDialog, QDockWidget, #top-bar, #document-tabs {{ background: {ground}; color: {ink}; }}
+QLabel {{ color: {ink}; background: transparent; }}
+QLabel[muted="true"] {{ color: {ink_muted}; }}
 QLabel[state="warning"] {{ color: {amber}; }}
 QLabel[state="error"] {{ color: {danger}; }}
+QSplitter::handle, QMainWindow::separator {{ background: {hairline}; width: 1px; height: 1px; }}
+QMainWindow::separator:hover, QSplitter::handle:hover {{ background: {edge}; }}
+
+QTreeView, QListView, QPlainTextEdit {{
+  background: {ground}; color: {ink}; border: 0; outline: 0;
+  selection-background-color: {phosphor}; selection-color: {ground}; }}
+QTreeView, QListView {{ selection-background-color: {panel}; selection-color: {teal};
+                       show-decoration-selected: 1; }}
+QTreeView::item, QListView::item {{ padding: {space_1}px {space_1}px; border: 1px solid transparent; }}
+QTreeView::item:hover, QListView::item:hover {{ background: {panel}; }}
+QTreeView::item:selected, QListView::item:selected {{ background: {panel}; color: {teal}; }}
+QTreeView::item:focus, QListView::item:focus {{ border-color: {edge}; }}
+
+QLineEdit {{ background: {ground}; color: {ink}; border: 1px solid {edge}; border-radius: {radius_sm}px;
+            padding: {space_1}px {space_2}px;
+            selection-background-color: {phosphor}; selection-color: {ground}; }}
+QLineEdit:focus {{ border-color: {phosphor}; }}
+
+QPushButton {{ background: transparent; color: {ink}; border: 1px solid {edge};
+              border-radius: {radius_sm}px; padding: {space_1}px {space_4}px; }}
+QPushButton:hover {{ background: {panel}; border-color: {ink_muted}; }}
+QPushButton:focus {{ border-color: {phosphor}; }}
+QPushButton[primary="true"] {{ background: {phosphor}; color: {ground}; border-color: {phosphor}; font-weight: 600; }}
+QPushButton[primary="true"]:hover, QPushButton[primary="true"]:focus {{ border-color: {ink}; }}
+QPushButton[danger="true"]  {{ color: {danger}; border-color: {danger}; }}
+QToolButton {{ background: transparent; color: {ink}; border: 1px solid transparent;
+              border-radius: {radius_sm}px; padding: {space_1}px; }}
+QToolButton:hover {{ background: {panel}; }}
+QToolButton:focus {{ border-color: {phosphor}; }}
+QToolButton#tab-close {{ padding: 0; margin-left: {space_1}px; }}
+
+QTabBar {{ background: {ground}; border: 0; }}
+QTabBar::tab {{ background: {ground}; color: {ink_muted}; padding: {space_2}px {space_4}px;
+               border: 0; border-right: 1px solid {hairline}; border-bottom: 1px solid transparent; }}
+QTabBar::tab:selected {{ background: {panel}; color: {ink}; }}
+QTabBar::tab:hover {{ color: {ink}; }}
+QTabBar::tab:selected:focus {{ border-bottom-color: {ink_muted}; }}
+#tab-rule {{ background: {hairline}; }}
+
+#top-bar {{ border-bottom: 1px solid {hairline}; }}
+#find-bar {{ background: {ground}; border-top: 1px solid {hairline}; }}
+QMenuBar {{ background: transparent; color: {ink_muted}; }}
+QMenuBar::item {{ background: transparent; padding: {space_1}px {space_2}px; border-radius: {radius_sm}px; }}
+QMenuBar::item:selected {{ background: {panel}; color: {ink}; }}
+QMenu {{ background: {panel}; color: {ink}; border: 1px solid {edge}; padding: {space_1}px 0; }}
+QMenu::item {{ padding: {space_1}px {space_6}px; }}
+QMenu::item:selected {{ background: {phosphor}; color: {ground}; }}
+QMenu::item:disabled {{ color: {ink_muted}; background: transparent; }}
+QMenu::separator {{ background: {hairline}; height: 1px; margin: {space_1}px 0; }}
+QStatusBar {{ background: {ground}; color: {ink_muted}; border-top: 1px solid {hairline}; }}
+QStatusBar::item {{ border: 0; }}
+QStatusBar QLabel {{ color: {ink_muted}; padding: {space_1}px {space_2}px; }}
+QStatusBar QLabel[state="warning"] {{ color: {amber}; }}
+QStatusBar QLabel[state="error"] {{ color: {danger}; }}
 QToolTip {{ background: {panel}; color: {ink}; border: 1px solid {edge}; }}
-QScrollBar:vertical {{ background: {ground}; width: 10px; }}
-QScrollBar::handle:vertical {{ background: {edge}; border-radius: {radius_sm}px; min-height: 24px; }}
-QScrollBar:horizontal {{ background: {ground}; height: 10px; }}
-QScrollBar::handle:horizontal {{ background: {edge}; border-radius: {radius_sm}px; min-width: 24px; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; }}
+QScrollBar:horizontal {{ background: transparent; height: 10px; }}
+QScrollBar::handle {{ background: {hairline}; border-radius: {radius_md}px; margin: 2px; }}
+QScrollBar::handle:hover {{ background: {edge}; }}
+QScrollBar::handle:vertical {{ min-height: 24px; }}
+QScrollBar::handle:horizontal {{ min-width: 24px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 """
 
 
@@ -450,9 +488,7 @@ def qss(t: Theme) -> str:
     values.update({name.replace("-", "_"): value for name, value in t.radius.items()})
     values.update(
         family=FONT_FAMILY,
-        body_size=t.type["body"].size,
         small_size=t.type["small"].size,
-        label_size=t.type["label"].size,
     )
     return _QSS_TEMPLATE.format(**values).strip() + "\n"
 
@@ -513,15 +549,8 @@ def apply(app: "QApplication", t: Theme) -> None:
     app.setPalette(palette(t))
     app.setStyleSheet(qss(t))
     font = QFont(FONT_FAMILY)
-    font.setPixelSize(t.type["body"].size)
+    font.setPixelSize(t.type["small"].size)
     app.setFont(font)
-
-
-def clear(app: "QApplication") -> None:
-    """Drop jamielab styling, back to the stock Fusion light look."""
-    app.setStyle("Fusion")
-    app.setStyleSheet("")
-    app.setPalette(app.style().standardPalette())
 
 
 def main() -> int:

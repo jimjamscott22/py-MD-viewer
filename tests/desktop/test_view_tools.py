@@ -87,7 +87,7 @@ def test_zoom_steps_apply_to_tabs_and_persist(window, settings, helpers, tmp_pat
     window.open_path(tmp_path / "other.md")
     assert window.view.zoomFactor() == pytest.approx(0.9)
     window.zoom_reset()
-    assert window.zoom_label.text() == ""
+    assert window.zoom_label.text() == "100%"
     for _ in range(30):
         window.zoom_in()
     assert window.zoom == pytest.approx(3.0)

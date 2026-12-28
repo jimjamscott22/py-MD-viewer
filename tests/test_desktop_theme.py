@@ -75,13 +75,26 @@ def test_generated_colors_all_come_from_tokens(jamielab):
         assert used <= token_values
 
 
+@pytest.mark.parametrize("load", [load_theme, theme.load_paper_theme], ids=["jamielab", "paper"])
 @pytest.mark.parametrize("background", ["ground", "panel"])
-def test_contrast_guard(jamielab, background):
-    c = jamielab.color
-    assert contrast_ratio(c["ink"], c[background]) >= 4.5
-    assert contrast_ratio(c["ink-muted"], c[background]) >= 4.5
+def test_contrast_guard(load, background):
+    c = load().color
+    for text in ("ink", "ink-muted", "teal", "amber", "danger"):
+        assert contrast_ratio(c[text], c[background]) >= 4.5, text
     assert contrast_ratio(c["edge"], c[background]) >= 3
     assert contrast_ratio(c["phosphor"], c[background]) >= 3
+    assert contrast_ratio(c["ground"], c["phosphor"]) >= 4.5  # text on the main button
+
+
+def test_paper_tokens_follow_the_shared_light_theme():
+    css = (ROOT / "src/md_preview_server/static/css/style.css").read_text(encoding="utf-8")
+    light = css.split(':root[data-theme="light"] {', 1)[1].split("}", 1)[0]
+    color = theme.load_paper_theme().color
+    for token, variable in {
+        "ground": "bg", "panel": "bg-accent", "ink": "text", "ink-muted": "text-secondary",
+        "phosphor": "accent", "teal": "link", "danger": "danger",
+    }.items():
+        assert f"--color-{variable}: {color[token]};" in light
 
 
 def test_contrast_ratio_known_values():

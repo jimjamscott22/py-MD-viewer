@@ -96,6 +96,13 @@
     line-height: 22px;
     font-weight: 400;
 }
+:root[data-theme="jamielab"] .markdown-body h1 { color: #d7e4dc; }
+:root[data-theme="jamielab"] .markdown-body h2 { color: #d7e4dc; }
+:root[data-theme="jamielab"] .markdown-body h3 { color: #d7e4dc; }
+:root[data-theme="jamielab"] .markdown-body h4 { color: #d7e4dc; }
+:root[data-theme="jamielab"] .markdown-body h5 { color: #d7e4dc; }
+:root[data-theme="jamielab"] .markdown-body h6 { color: #d7e4dc; }
+:root[data-theme="jamielab"] .markdown-body code { color: #d7e4dc; }
 :root[data-theme="jamielab"] .markdown-body pre code { font-size: inherit; line-height: inherit; }
 :root[data-theme="jamielab"] .markdown-body pre,
 :root[data-theme="jamielab"] .codehilite {
@@ -104,7 +111,7 @@
     padding: 16px;
 }
 :root[data-theme="jamielab"] .codehilite pre { padding: 0; border: 0; margin: 0; }
-:root[data-theme="jamielab"] .doc-meta, :root[data-theme="jamielab"] .frontmatter-item dt {
+:root[data-theme="jamielab"] .frontmatter-item dt {
     font-size: 11px;
     line-height: 16px;
     font-weight: 500;
