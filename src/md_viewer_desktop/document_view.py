@@ -20,15 +20,16 @@ import hashlib
 import html
 import json
 import mimetypes
+import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from string import Template
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote
 
 from PyQt6 import sip
-from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QTimer, QUrl, QUrlQuery, pyqtSignal
+from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWebEngineCore import (
     QWebEnginePage,
@@ -190,8 +191,20 @@ def display_path(path: Path) -> str:
 
 def start_url(action: str, path: Path | None = None) -> str:
     """Address of a start screen action; only the start screen may use one."""
-    query = f"?path={quote(str(path), safe='')}" if path is not None else ""
+    # Bytes, not text: a Linux file name need not be valid UTF-8.
+    query = f"?path={quote(os.fsencode(path), safe='')}" if path is not None else ""
     return f"{SCHEME}://{APP_HOST}{START_PREFIX}{action}{query}"
+
+
+def start_path(url: QUrl) -> str:
+    """The path carried by a :func:`start_url` address, ``""`` if none."""
+    query = url.query(QUrl.ComponentFormattingOption.FullyEncoded)
+    return parse_qs(query, errors="surrogateescape").get("path", [""])[0]
+
+
+def _printable(text: str) -> str:
+    """``text`` with undecodable file name bytes shown as a replacement mark."""
+    return os.fsencode(text).decode("utf-8", "replace")
 
 
 def welcome_html(recent: Sequence[Path]) -> str:
@@ -202,8 +215,8 @@ def welcome_html(recent: Sequence[Path]) -> str:
         "<li>" + link(
             "start-recent",
             start_url("recent", path),
-            f"<strong>{html.escape(path.name)}</strong>"
-            f"<span>{html.escape(display_path(path.parent))}</span>",
+            f"<strong>{html.escape(_printable(path.name))}</strong>"
+            f"<span>{html.escape(_printable(display_path(path.parent)))}</span>",
         ) + "</li>"
         for path in recent
     )
@@ -378,10 +391,7 @@ class DocumentPage(QWebEnginePage):
             and url.path().startswith(START_PREFIX)
             and self.url() == welcome_url()
         ):
-            path = QUrlQuery(url).queryItemValue(
-                "path", QUrl.ComponentFormattingOption.FullyDecoded
-            )
-            self.actionRequested.emit(url.path().removeprefix(START_PREFIX), path)
+            self.actionRequested.emit(url.path().removeprefix(START_PREFIX), start_path(url))
             return False
 
         # Only links within the same root folder: the host is the root.

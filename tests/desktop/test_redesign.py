@@ -1,13 +1,20 @@
 """Window layout: tabs over the editor, top bar, contents line, start screen."""
 
+import json
+import os
+from itertools import combinations
+from pathlib import Path
+
 import pytest
 from PyQt6 import sip
+from PyQt6.QtCore import Qt, QUrl
+from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QLabel
 
 from md_viewer_desktop.document_tabs import DocumentTabs
-from md_viewer_desktop.document_view import start_url
+from md_viewer_desktop.document_view import resolve_request, start_path, start_url
 from md_viewer_desktop.main_window import MainWindow
-from md_viewer_desktop.theme import load_named_theme, load_theme
+from md_viewer_desktop.theme import contrast_ratio, load_named_theme, load_theme
 
 LONG = "# Top\n\n" + "".join(f"## Part {n}\n\n" + "text\n\n" * 20 for n in range(1, 5)) + "## Last\n\nend\n"
 ODD_NAME = "a & <b> #1 +2%.md"
@@ -219,3 +226,100 @@ def test_neighbouring_code_blocks_keep_a_gap(window, helpers):
         " return b.top - a.bottom; })()",
     )
     assert gap >= 16
+
+
+# ── Review fixes ────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("name", [ODD_NAME, "caf\u00e9 \u65e5.md", os.fsdecode(b"caf\xe9.md")])
+def test_start_address_keeps_any_file_name(name):
+    path = Path("/tmp") / name
+    assert start_path(QUrl(start_url("recent", path))) == str(path)
+    page = resolve_request(None, "app", "/welcome", "", None, [path]).body.decode("utf-8")
+    assert "start-recent" in page
+
+
+def test_start_screen_survives_a_file_name_that_is_not_utf8(window, helpers):
+    path = window.base / os.fsdecode(b"caf\xe9.md")
+    try:
+        path.write_text("# hi\n", encoding="utf-8")
+    except OSError:
+        pytest.skip("this file system only takes UTF-8 names")
+    window._settings.add_recent_file(path)
+    window.view.show_welcome()
+    names = "[...document.querySelectorAll('.start-recent strong')].map(e => e.textContent).join()"
+    assert helpers.wait_until(lambda: helpers.run_js(window.view.page(), names) == "caf\ufffd.md")
+
+
+def test_unreadable_recent_file_is_left_out(window, monkeypatch):
+    blocked, fine = window.base / "short.md", window.base / "plain.md"
+    window._settings.recent_files = [blocked, fine]
+    is_file = Path.is_file
+
+    def strict(self, **kwargs):  # Python < 3.14, in a folder that can't be entered
+        if self == blocked:
+            raise PermissionError(13, "Permission denied")
+        return is_file(self, **kwargs)
+
+    monkeypatch.setattr(Path, "is_file", strict)
+    assert window._recent_files() == [fine]
+
+
+def test_clicking_save_leaves_the_keyboard_in_the_editor(window, qapp, helpers):
+    window.open_path(window.base / "short.md")
+    window.activateWindow()
+    window.toggle_editor()
+    editor = window.view.editor
+    assert helpers.wait_until(editor.hasFocus)
+    QTest.keyClicks(editor, "x")
+    QTest.mouseClick(window.top_bar.save_button, Qt.MouseButton.LeftButton)
+    assert not editor.dirty
+    assert qapp.focusWidget() is editor
+
+
+def test_heading_clicked_twice_lets_go_when_the_page_scrolls(window, helpers):
+    open_and_wait(window, helpers, "long.md")
+    page = window.view.page()
+    for _ in range(2):
+        window.toc.headingActivated.emit("part-2")
+        assert helpers.wait_until(lambda: window.toc.current_anchor() == "part-2")
+        helpers.wait_until(lambda: False, 1200)  # let the smooth scroll settle
+    helpers.run_js(page, "window.scrollTo({top: 1e6, behavior: 'instant'})")
+    assert helpers.wait_until(lambda: window.toc.current_anchor() == "last")
+
+
+@pytest.mark.parametrize("key", ["jamielab", "terminal", "amber", "dracula", "nord"])
+def test_pie_slices_are_distinct_and_labelled_readably(window, helpers, key):
+    slices = "".join(f'  "s{n}" : 10\n' for n in range(12))
+    (window.base / "pie.md").write_text(f"# P\n\n```mermaid\npie\n{slices}```\n", encoding="utf-8")
+    window.set_theme(key)
+    open_and_wait(window, helpers, "pie.md")
+    script = (
+        "JSON.stringify([...document.querySelectorAll('.pieCircle')].map(e =>"
+        " getComputedStyle(e).fill.match(/\\d+/g).map(Number)))"
+    )
+    assert helpers.wait_until(lambda: len(json.loads(helpers.run_js(window.view.page(), script) or "[]")) == 12)
+    fills = json.loads(helpers.run_js(window.view.page(), script))
+    for a, b in combinations(fills, 2):
+        assert sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5 > 25, (a, b)
+    ground = load_named_theme(key).color["ground"]
+    for fill in fills:
+        assert contrast_ratio("#" + "".join(f"{v:02x}" for v in fill), ground) >= 3
+
+
+def test_finished_gantt_task_text_is_readable(window, helpers):
+    (window.base / "gantt.md").write_text(
+        "# G\n\n```mermaid\ngantt\n dateFormat YYYY-MM-DD\n section S\n Done :done, d1, 2026-01-02, 9d\n```\n",
+        encoding="utf-8",
+    )
+    window.set_theme("terminal")
+    open_and_wait(window, helpers, "gantt.md")
+    script = (
+        "(() => { const hex = e => '#' + getComputedStyle(e).fill.match(/\\d+/g).slice(0, 3)"
+        ".map(v => (+v).toString(16).padStart(2, '0')).join('');"
+        " const bar = document.querySelector('rect.task'), text = document.querySelector('text.taskText');"
+        " return bar && text ? [hex(bar), hex(text)] : null; })()"
+    )
+    assert helpers.wait_until(lambda: helpers.run_js(window.view.page(), script))
+    bar, text = helpers.run_js(window.view.page(), script)
+    assert contrast_ratio(text, bar) >= 4.5

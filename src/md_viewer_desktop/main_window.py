@@ -373,7 +373,13 @@ class MainWindow(QMainWindow):
                 button.setIcon(self._close_icon)
 
     def _recent_files(self) -> list[Path]:
-        return [p for p in self._settings.recent_files if p.is_file()][:RECENT_SHOWN]
+        def available(path: Path) -> bool:
+            try:
+                return path.is_file()
+            except OSError:  # Python < 3.14 raises if the folder can't be entered
+                return False
+
+        return [p for p in self._settings.recent_files if available(p)][:RECENT_SHOWN]
 
     def _populate_recent_menu(self) -> None:
         self.recent_menu.clear()

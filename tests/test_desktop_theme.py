@@ -70,6 +70,7 @@ def test_qss_has_no_unfilled_placeholders(jamielab):
 
 def test_generated_colors_all_come_from_tokens(jamielab):
     token_values = {value.lower() for value in jamielab.color.values()}
+    token_values |= set(theme.chart_colors(jamielab))  # shades worked out from the tokens
     for generated in (qss(jamielab), css_variables(jamielab)):
         used = {match.lower() for match in re.findall(r"#[0-9a-fA-F]{6}\b", generated)}
         assert used <= token_values

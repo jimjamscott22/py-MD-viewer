@@ -200,6 +200,33 @@ def palettes_css() -> str:
     return "\n".join([*rules, paper_code_css()])
 
 
+def _blend(a: str, b: str, amount: float) -> str:
+    """``a`` moved towards ``b``; ``amount`` runs from 0 to 1."""
+    pairs = [(int(a[i : i + 2], 16), int(b[i : i + 2], 16)) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * amount):02x}" for x, y in pairs)
+
+
+def chart_colors(t: Theme) -> list[str]:
+    """Twelve colours for diagram slices, accent first, each unlike the last.
+
+    Taken from the theme's own colours and shades of them. Slice labels are
+    drawn in ``ground``, so every colour keeps 3:1 against it.
+    """
+
+    def distance(a: str, b: str) -> int:
+        return sum((int(a[i : i + 2], 16) - int(b[i : i + 2], 16)) ** 2 for i in (1, 3, 5))
+
+    ground = t.color["ground"]
+    names = ("phosphor", "teal", "amber", "danger", "ink", "ink-muted", "edge")
+    own = list(dict.fromkeys([*(t.color[name] for name in names), *t.code.values()]))
+    shades = [_blend(color, ground, amount) for amount in (0.2, 0.35, 0.5) for color in own]
+    pool = [color for color in (*own, *shades) if contrast_ratio(color, ground) >= 3]
+    chosen = [pool.pop(0)]
+    while len(chosen) < 12:
+        chosen.append(max(pool, key=lambda color: min(distance(color, other) for other in chosen)))
+    return chosen
+
+
 def document_rules(t: Theme) -> str:
     """Document rules for one theme, all scoped to its ``data-theme`` value.
 
@@ -212,6 +239,7 @@ def document_rules(t: Theme) -> str:
     variables = {
         # Raw tokens, for rules below and for page scripts.
         **{f"--{name}": c[name] for name in REQUIRED_COLORS},
+        **{f"--chart-{i}": color for i, color in enumerate(chart_colors(t), 1)},
         "--color-bg": c["ground"],
         "--color-sidebar-bg": c["ground"],
         "--color-bg-accent": c["panel"],

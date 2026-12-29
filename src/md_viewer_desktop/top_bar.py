@@ -108,6 +108,8 @@ class TopBar(QWidget):
     def _push_button(self, text: str, action: QAction, *, primary: bool = False) -> QPushButton:
         button = QPushButton(text, self)
         button.setProperty("primary", primary)
+        # A click must not take the keyboard away from the editor.
+        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         button.setToolTip(f"{text} ({action.shortcut().toString()})")
         button.clicked.connect(action.trigger)
         return button

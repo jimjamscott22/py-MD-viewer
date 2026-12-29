@@ -17,13 +17,40 @@
         return getComputedStyle(root).getPropertyValue(name).trim();
     }
 
+    // Mermaid's base theme leaves these at light or near-identical defaults.
+    function chartColors() {
+        var colors = {
+            pieOpacity: "1",
+            pieStrokeColor: cssVar("--ground"),
+            pieOuterStrokeColor: cssVar("--edge"),
+            pieSectionTextColor: cssVar("--ground"),
+            noteBkgColor: cssVar("--panel"),
+            noteTextColor: cssVar("--ink"),
+            noteBorderColor: cssVar("--amber"),
+            taskTextColor: cssVar("--ink"),
+            taskTextDarkColor: cssVar("--ink"),
+            taskTextLightColor: cssVar("--ink"),
+            taskTextOutsideColor: cssVar("--ink"),
+            taskBkgColor: cssVar("--panel"),
+            taskBorderColor: cssVar("--edge"),
+            activeTaskBkgColor: cssVar("--panel"),
+            activeTaskBorderColor: cssVar("--phosphor"),
+            doneTaskBkgColor: cssVar("--ground"),
+            doneTaskBorderColor: cssVar("--edge"),
+            critBkgColor: cssVar("--panel"),
+            critBorderColor: cssVar("--danger")
+        };
+        for (var i = 1; i <= 12; i++) colors["pie" + i] = cssVar("--chart-" + i);
+        return colors;
+    }
+
     function mermaidConfig() {
         var theme = root.getAttribute("data-theme") || "";
         if (theme === "light") return { startOnLoad: false, theme: "default" };
         return {
             startOnLoad: false,
             theme: "base",
-            themeVariables: {
+            themeVariables: Object.assign(chartColors(), {
                 background: cssVar("--ground"),
                 primaryColor: cssVar("--panel"),
                 primaryTextColor: cssVar("--ink"),
@@ -32,7 +59,7 @@
                 secondaryColor: cssVar("--panel"),
                 tertiaryColor: cssVar("--ground"),
                 fontFamily: '"IBM Plex Mono", ui-monospace, monospace'
-            }
+            })
         };
     }
 
@@ -103,8 +130,12 @@
     window.mdviewScrollTo = function (id) {
         var node = document.getElementById(id);
         if (!node) return;
+        var y = window.scrollY;
+        var range = root.scrollHeight - window.innerHeight;
+        var target = Math.min(node.getBoundingClientRect().top + y, Math.max(range, 0));
         pinned = id;
-        pinnedAt = null;
+        // Already there: no scroll will end, so this is where it stays.
+        pinnedAt = Math.abs(target - y) <= 2 ? y : null;
         node.scrollIntoView({ block: "start" });
     };
 
