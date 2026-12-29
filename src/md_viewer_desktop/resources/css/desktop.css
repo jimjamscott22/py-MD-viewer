@@ -57,8 +57,17 @@ body {
     border-left-width: 2px;
 }
 
+.markdown-body blockquote > :last-child {
+    margin-bottom: 0;
+}
+
 .markdown-body pre {
     border: 0;
+}
+
+/* Keeps neighbouring code blocks apart. */
+.codehilite {
+    margin: 16px 0;
 }
 
 .markdown-body pre::before,
@@ -97,6 +106,10 @@ body {
 ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
+}
+
+::-webkit-scrollbar-corner {
+    background: var(--color-bg);
 }
 
 ::-webkit-scrollbar-thumb {

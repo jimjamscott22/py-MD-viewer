@@ -1,0 +1,116 @@
+{
+ "name": "terminal",
+ "version": 1,
+ "extends": "jamielab.tokens.json",
+ "source": "Phosphor green on black; code in shades of the same green.",
+ "scanlines": true,
+ "color": {
+  "themes": [
+   {
+    "id": "dark",
+    "name": "Terminal"
+   }
+  ],
+  "tokens": [
+   {
+    "name": "ground",
+    "value": "#080d08",
+    "usage": "Window and page background."
+   },
+   {
+    "name": "icon-background",
+    "value": "#000000",
+    "usage": "App icon tile."
+   },
+   {
+    "name": "panel",
+    "value": "#0f1a0f",
+    "usage": "Selected rows, menus and code blocks."
+   },
+   {
+    "name": "hairline",
+    "value": "#1c3d22",
+    "usage": "Decorative dividers only; never a control border."
+   },
+   {
+    "name": "edge",
+    "value": "#47804f",
+    "usage": "Input and button borders; 3:1+ on ground and panel."
+   },
+   {
+    "name": "ink",
+    "value": "#b8f5b8",
+    "usage": "Primary text."
+   },
+   {
+    "name": "ink-muted",
+    "value": "#6fab6f",
+    "usage": "Secondary text and placeholders."
+   },
+   {
+    "name": "phosphor",
+    "value": "#00ff41",
+    "usage": "The accent: primary actions, focus and reading position. Keeps the jamielab token name; text on it is ground."
+   },
+   {
+    "name": "teal",
+    "value": "#00ff41",
+    "usage": "Links and the open file."
+   },
+   {
+    "name": "amber",
+    "value": "#ffb000",
+    "usage": "Warnings."
+   },
+   {
+    "name": "danger",
+    "value": "#ff5f56",
+    "usage": "Errors."
+   },
+   {
+    "name": "heading",
+    "value": "#00ff41",
+    "usage": "Document headings."
+   }
+  ]
+ },
+ "code": {
+  "tokens": [
+   {
+    "name": "keyword",
+    "value": "#00ff41",
+    "usage": "Keywords."
+   },
+   {
+    "name": "string",
+    "value": "#d2ff9e",
+    "usage": "Strings."
+   },
+   {
+    "name": "function",
+    "value": "#7dff9a",
+    "usage": "Function names and decorators."
+   },
+   {
+    "name": "type",
+    "value": "#5fd487",
+    "usage": "Classes, built-ins and tags."
+   },
+   {
+    "name": "number",
+    "value": "#e6ffe6",
+    "usage": "Numbers."
+   },
+   {
+    "name": "operator",
+    "value": "#4fd06f",
+    "usage": "Operators."
+   },
+   {
+    "name": "comment",
+    "value": "#6fab6f",
+    "usage": "Comments."
+   }
+  ]
+ }
+}

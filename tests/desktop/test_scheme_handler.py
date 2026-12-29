@@ -1,5 +1,7 @@
 """mdview:// request resolution and link routing."""
 
+import re
+
 import pytest
 from PyQt6.QtCore import QUrl
 
@@ -140,12 +142,16 @@ def test_print_css_is_light_and_print_only():
     assert 'href="mdview://app/css/print.css" media="print"' in page
 
 
-def test_paper_code_css_only_applies_to_paper():
-    response = resolve_request(None, "app", "/css/paper-code.css", "light")
-    rules = [line for line in response.body.decode().splitlines() if line.strip()]
+def test_palettes_css_is_scoped_to_each_theme():
+    response = resolve_request(None, "app", "/css/palettes.css", "light")
+    css = response.body.decode()
     assert response.mime == "text/css"
-    assert rules and all(line.startswith(':root[data-theme="light"] .codehilite') for line in rules)
-    assert "mdview://app/css/paper-code.css" in build_page(title="t", content="", doc_theme="light")
+    for attr in ("terminal", "amber", "dracula", "nord", "light"):
+        assert f':root[data-theme="{attr}"] .codehilite .k ' in css
+    selectors = re.findall(r"^([^\s}/][^{]*)\{", css, re.M)
+    parts = [part.strip() for selector in selectors for part in selector.split(",")]
+    assert parts and all(part.startswith(":root[data-theme=") for part in parts)
+    assert "mdview://app/css/palettes.css" in build_page(title="t", content="", doc_theme="nord")
 
 
 def test_app_host_rejects_traversal():

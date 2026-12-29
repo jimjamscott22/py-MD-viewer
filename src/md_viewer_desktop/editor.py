@@ -36,14 +36,14 @@ class MarkdownHighlighter(QSyntaxHighlighter):
 
         def fmt(token: str, *, bold: bool = False, italic: bool = False) -> QTextCharFormat:
             f = QTextCharFormat()
-            f.setForeground(QColor(color[token]))
+            f.setForeground(QColor(color.get(token, color["ink"])))
             if bold:
                 f.setFontWeight(QFont.Weight.DemiBold)
             f.setFontItalic(italic)
             return f
 
         self._formats = {
-            "heading": fmt("ink", bold=True),
+            "heading": fmt("heading", bold=True),
             "marker": fmt("ink-muted"),
             "quote": fmt("ink-muted", italic=True),
             "rule": fmt("ink-muted"),

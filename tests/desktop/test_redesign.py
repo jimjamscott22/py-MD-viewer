@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import QLabel
 from md_viewer_desktop.document_tabs import DocumentTabs
 from md_viewer_desktop.document_view import start_url
 from md_viewer_desktop.main_window import MainWindow
-from md_viewer_desktop.theme import load_paper_theme, load_theme
+from md_viewer_desktop.theme import load_named_theme, load_theme
 
 LONG = "# Top\n\n" + "".join(f"## Part {n}\n\n" + "text\n\n" * 20 for n in range(1, 5)) + "## Last\n\nend\n"
 ODD_NAME = "a & <b> #1 +2%.md"
@@ -125,7 +125,7 @@ def test_open_editor_follows_theme(window):
     window.toggle_editor()
     window.set_theme("paper")
     color = window.view.editor._highlighter._formats["heading"].foreground().color().name()
-    assert color == load_paper_theme().color["ink"]
+    assert color == load_named_theme("paper").color["ink"]
     assert not window.view.editor.dirty
 
 
@@ -195,3 +195,27 @@ def test_documents_cannot_use_start_screen_actions(window, helpers):
     click(window, helpers, "document.querySelector('.markdown-body a').click()")
     assert helpers.wait_until(lambda: "link blocked" in window.status_label.text())
     assert window.view.current_path == "evil.md"
+
+
+@pytest.mark.parametrize("key", ["terminal", "amber", "dracula", "nord", "paper"])
+def test_theme_recolours_window_and_page_alike(window, qapp, helpers, key):
+    open_and_wait(window, helpers, "short.md")
+    window.set_theme(key)
+    color = load_named_theme(key).color
+    assert f"background: {color['ground']}" in qapp.styleSheet()
+    assert window.toc.theme.color == color
+    ground = helpers.run_js(
+        window.view.page(), "getComputedStyle(document.documentElement).getPropertyValue('--color-bg').trim()"
+    )
+    assert ground == color["ground"]
+
+
+def test_neighbouring_code_blocks_keep_a_gap(window, helpers):
+    (window.base / "code.md").write_text("```python\na = 1\n```\n\n```json\n{}\n```\n")
+    open_and_wait(window, helpers, "code.md")
+    gap = helpers.run_js(
+        window.view.page(),
+        "(() => { const [a, b] = [...document.querySelectorAll('.codehilite')].map(e => e.getBoundingClientRect());"
+        " return b.top - a.bottom; })()",
+    )
+    assert gap >= 16

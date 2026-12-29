@@ -242,10 +242,10 @@ def resolve_request(
         if path == WELCOME_PATH:
             page = build_page(title="MD Viewer", content=welcome_html(recent), doc_theme=doc_theme)
             return Response(page.encode(), "text/html")
-        if rel in ("css/print.css", "css/paper-code.css"):
-            from .theme import paper_code_css, print_code_css
+        if rel in ("css/print.css", "css/palettes.css"):
+            from .theme import palettes_css, print_code_css
 
-            build = print_code_css if rel == "css/print.css" else paper_code_css
+            build = print_code_css if rel == "css/print.css" else palettes_css
             return Response(build().encode(), "text/css")
         target = _APP_ROOTS.get(rel)
         if target is None:

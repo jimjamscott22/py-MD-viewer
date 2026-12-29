@@ -75,17 +75,16 @@ WORDS_PER_MINUTE = 200
 class DocTheme:
     key: str  # stored in QSettings
     label: str  # View → Theme menu text
-    attr: str  # data-theme value understood by style.css / theme-jamielab.css
-    jamielab_chrome: bool  # False → light window (paper.tokens.json)
+    attr: str  # data-theme value on the page
 
 
 DOC_THEMES = (
-    DocTheme("jamielab", "jamielab", "jamielab", True),
-    DocTheme("terminal", "Terminal", "", True),
-    DocTheme("amber", "Amber", "amber", True),
-    DocTheme("dracula", "Dracula", "dracula", True),
-    DocTheme("nord", "Nord", "nord", True),
-    DocTheme("paper", "Paper", "light", False),
+    DocTheme("jamielab", "jamielab", "jamielab"),
+    DocTheme("terminal", "Terminal", "terminal"),
+    DocTheme("amber", "Amber", "amber"),
+    DocTheme("dracula", "Dracula", "dracula"),
+    DocTheme("nord", "Nord", "nord"),
+    DocTheme("paper", "Paper", "light"),
 )
 DOC_THEMES_BY_KEY = {t.key: t for t in DOC_THEMES}
 
@@ -98,12 +97,11 @@ class MainWindow(QMainWindow):
     def __init__(self, app: QApplication, theme: Theme, settings: Settings):
         super().__init__()
         self._app = app
-        self._dark_theme = theme
-        self._paper_theme = theme_mod.load_paper_theme()
+        self._default_theme = theme
         self._settings = settings
         self._doc_theme = DOC_THEMES_BY_KEY.get(settings.theme, DOC_THEMES[0])
         # What the window is drawn with: follows the document theme.
-        self._theme = theme if self._doc_theme.jamielab_chrome else self._paper_theme
+        self._theme = self._window_theme()
         self._zoom = settings.zoom
         self.base_dir: Path | None = None
         self._watchers: dict[Path, WatcherBridge] = {}
@@ -1255,8 +1253,14 @@ class MainWindow(QMainWindow):
     def doc_theme(self) -> DocTheme:
         return self._doc_theme
 
+    def _window_theme(self) -> Theme:
+        """Tokens the window is drawn with, matching the document theme."""
+        if self._doc_theme is DOC_THEMES[0]:
+            return self._default_theme
+        return theme_mod.load_named_theme(self._doc_theme.key)
+
     def _apply_chrome(self) -> None:
-        self._theme = self._dark_theme if self._doc_theme.jamielab_chrome else self._paper_theme
+        self._theme = self._window_theme()
         theme_mod.apply(self._app, self._theme)
         self.top_bar.path.set_theme(self._theme)
         self.toc.set_theme(self._theme)

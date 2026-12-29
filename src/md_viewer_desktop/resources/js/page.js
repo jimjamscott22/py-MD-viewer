@@ -20,23 +20,20 @@
     function mermaidConfig() {
         var theme = root.getAttribute("data-theme") || "";
         if (theme === "light") return { startOnLoad: false, theme: "default" };
-        if (theme === "jamielab") {
-            return {
-                startOnLoad: false,
-                theme: "base",
-                themeVariables: {
-                    background: cssVar("--ground"),
-                    primaryColor: cssVar("--panel"),
-                    primaryTextColor: cssVar("--ink"),
-                    primaryBorderColor: cssVar("--edge"),
-                    lineColor: cssVar("--ink-muted"),
-                    secondaryColor: cssVar("--panel"),
-                    tertiaryColor: cssVar("--ground"),
-                    fontFamily: '"IBM Plex Mono", ui-monospace, monospace'
-                }
-            };
-        }
-        return { startOnLoad: false, theme: "dark" };
+        return {
+            startOnLoad: false,
+            theme: "base",
+            themeVariables: {
+                background: cssVar("--ground"),
+                primaryColor: cssVar("--panel"),
+                primaryTextColor: cssVar("--ink"),
+                primaryBorderColor: cssVar("--edge"),
+                lineColor: cssVar("--ink-muted"),
+                secondaryColor: cssVar("--panel"),
+                tertiaryColor: cssVar("--ground"),
+                fontFamily: '"IBM Plex Mono", ui-monospace, monospace'
+            }
+        };
     }
 
     function renderMermaid() {
