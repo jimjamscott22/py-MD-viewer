@@ -538,7 +538,9 @@ class MainWindow(QMainWindow):
             view.setZoomFactor(self._zoom)
         if view is self.view:
             self._refresh_toc()
-        if ok and self._pending_search is not None and self._pending_search[0] is view:
+        # The page being replaced can still report in after the result was opened.
+        pending = self._pending_search is not None and self._pending_search[0] is view
+        if ok and pending and view.shows_current_path():
             _, result, query = self._pending_search
             self._pending_search = None
             self._highlight_search_result(view, result, query)

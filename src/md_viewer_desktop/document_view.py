@@ -442,6 +442,11 @@ class DocumentView(QWebEngineView):
             return None
         return self.root / self.current_path
 
+    def shows_current_path(self) -> bool:
+        """Whether the page on screen is ``current_path``, not the one before it."""
+        url = self.url()
+        return url.host() == self.host and rel_path_from_url(url) == self.current_path
+
     def show_welcome(self) -> None:
         self.current_path = None
         self._pending_scroll = None
