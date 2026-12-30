@@ -1,0 +1,116 @@
+{
+ "name": "nord",
+ "version": 1,
+ "extends": "jamielab.tokens.json",
+ "source": "The official Nord palette; borders, comments and red are lightened to stay readable.",
+ "scanlines": false,
+ "color": {
+  "themes": [
+   {
+    "id": "dark",
+    "name": "Nord"
+   }
+  ],
+  "tokens": [
+   {
+    "name": "ground",
+    "value": "#2e3440",
+    "usage": "Window and page background."
+   },
+   {
+    "name": "icon-background",
+    "value": "#000000",
+    "usage": "App icon tile."
+   },
+   {
+    "name": "panel",
+    "value": "#242933",
+    "usage": "Selected rows, menus and code blocks."
+   },
+   {
+    "name": "hairline",
+    "value": "#434c5e",
+    "usage": "Decorative dividers only; never a control border."
+   },
+   {
+    "name": "edge",
+    "value": "#7b88a1",
+    "usage": "Input and button borders; 3:1+ on ground and panel."
+   },
+   {
+    "name": "ink",
+    "value": "#d8dee9",
+    "usage": "Primary text."
+   },
+   {
+    "name": "ink-muted",
+    "value": "#a3adbf",
+    "usage": "Secondary text and placeholders."
+   },
+   {
+    "name": "phosphor",
+    "value": "#88c0d0",
+    "usage": "The accent: primary actions, focus and reading position. Keeps the jamielab token name; text on it is ground."
+   },
+   {
+    "name": "teal",
+    "value": "#8fbcbb",
+    "usage": "Links and the open file."
+   },
+   {
+    "name": "amber",
+    "value": "#ebcb8b",
+    "usage": "Warnings."
+   },
+   {
+    "name": "danger",
+    "value": "#e08f97",
+    "usage": "Errors."
+   },
+   {
+    "name": "heading",
+    "value": "#88c0d0",
+    "usage": "Document headings."
+   }
+  ]
+ },
+ "code": {
+  "tokens": [
+   {
+    "name": "keyword",
+    "value": "#81a1c1",
+    "usage": "Keywords."
+   },
+   {
+    "name": "string",
+    "value": "#a3be8c",
+    "usage": "Strings."
+   },
+   {
+    "name": "function",
+    "value": "#88c0d0",
+    "usage": "Function names and decorators."
+   },
+   {
+    "name": "type",
+    "value": "#8fbcbb",
+    "usage": "Classes, built-ins and tags."
+   },
+   {
+    "name": "number",
+    "value": "#c3a0bd",
+    "usage": "Numbers."
+   },
+   {
+    "name": "operator",
+    "value": "#81a1c1",
+    "usage": "Operators."
+   },
+   {
+    "name": "comment",
+    "value": "#a3adbf",
+    "usage": "Comments."
+   }
+  ]
+ }
+}

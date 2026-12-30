@@ -39,6 +39,17 @@ def test_search_results_have_paths_source_lines_and_open_matching_location(windo
     assert matches[-1] == (1, 1)  # Entire rendered source line, not the first query hit.
 
 
+def test_previous_page_finishing_late_does_not_use_up_the_search(window, helpers):
+    window.open_content_search()
+    window.search_panel.edit.setText("needle")
+    assert helpers.wait_until(lambda: window.search_panel.results.count() == 2)
+    assert helpers.wait_until(lambda: window.view.url().path() == "/welcome")
+    window.search_panel._activate(window.search_panel.results.item(1))
+    assert window.view.url().path() == "/welcome"  # the result has not loaded yet
+    window.view.loadFinished.emit(True)  # what a busy machine delivers here
+    assert helpers.wait_until(lambda: window.status_label.text() == "match · notes.md:5")
+
+
 def test_repeated_matching_line_scrolls_to_selected_occurrence(window, tmp_path, helpers):
     text = "same needle\n\n" + "\n\n".join(f"Paragraph {i}" for i in range(100)) + "\n\nsame needle\n"
     (tmp_path / "notes.md").write_text(text, encoding="utf-8")

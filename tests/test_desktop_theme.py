@@ -70,18 +70,68 @@ def test_qss_has_no_unfilled_placeholders(jamielab):
 
 def test_generated_colors_all_come_from_tokens(jamielab):
     token_values = {value.lower() for value in jamielab.color.values()}
+    token_values |= set(theme.chart_colors(jamielab))  # shades worked out from the tokens
     for generated in (qss(jamielab), css_variables(jamielab)):
         used = {match.lower() for match in re.findall(r"#[0-9a-fA-F]{6}\b", generated)}
         assert used <= token_values
 
 
+ALL_THEMES = ("jamielab", *theme.DARK_PALETTES, "paper")
+
+
+@pytest.mark.parametrize("name", ALL_THEMES)
 @pytest.mark.parametrize("background", ["ground", "panel"])
-def test_contrast_guard(jamielab, background):
-    c = jamielab.color
-    assert contrast_ratio(c["ink"], c[background]) >= 4.5
-    assert contrast_ratio(c["ink-muted"], c[background]) >= 4.5
+def test_contrast_guard(name, background):
+    c = theme.load_named_theme(name).color
+    for text in ("ink", "ink-muted", "teal", "amber", "danger"):
+        assert contrast_ratio(c[text], c[background]) >= 4.5, text
+    assert contrast_ratio(c.get("heading", c["ink"]), c[background]) >= 4.5
     assert contrast_ratio(c["edge"], c[background]) >= 3
     assert contrast_ratio(c["phosphor"], c[background]) >= 3
+    assert contrast_ratio(c["ground"], c["phosphor"]) >= 4.5  # text on the main button
+
+
+@pytest.mark.parametrize("name", ALL_THEMES)
+def test_code_colors_are_readable(name):
+    t = theme.load_named_theme(name)
+    css = theme.paper_code_css() if name == "paper" else theme.codehilite_css(t)
+    colors = re.findall(r"(?<![\w-])color: (#[0-9a-fA-F]+)", css)
+    assert colors
+    for color in colors:
+        if len(color) == 4:  # Pygments shortens #aa22ff to #A2F
+            color = "#" + "".join(digit * 2 for digit in color[1:])
+        assert contrast_ratio(color, t.color["panel"]) >= 4.5, color
+
+
+@pytest.mark.parametrize("name", theme.DARK_PALETTES)
+def test_palette_styles_the_document(name):
+    t = theme.load_named_theme(name)
+    assert t.name == name
+    assert t.type == load_theme().type  # inherited through "extends"
+    css = theme.document_rules(t)
+    assert f"--color-bg: {t.color['ground']};" in css
+    assert '--font-prose: "IBM Plex Mono"' in css
+    assert f".markdown-body h1 {{ color: {t.color['heading']}; }}" in css
+    # Only the old-screen themes keep the overlay from style.css.
+    assert ("--scanline: none;" in css) is (name not in ("terminal", "amber"))
+
+
+def test_load_theme_reports_missing_extends(tmp_path):
+    path = tmp_path / "tokens.json"
+    path.write_text(json.dumps({"extends": "gone.json"}))
+    with pytest.raises(ThemeError, match="cannot read"):
+        load_theme(path)
+
+
+def test_paper_tokens_follow_the_shared_light_theme():
+    css = (ROOT / "src/md_preview_server/static/css/style.css").read_text(encoding="utf-8")
+    light = css.split(':root[data-theme="light"] {', 1)[1].split("}", 1)[0]
+    color = theme.load_named_theme("paper").color
+    for token, variable in {
+        "ground": "bg", "panel": "bg-accent", "ink": "text", "ink-muted": "text-secondary",
+        "phosphor": "accent", "teal": "link", "danger": "danger",
+    }.items():
+        assert f"--color-{variable}: {color[token]};" in light
 
 
 def test_contrast_ratio_known_values():

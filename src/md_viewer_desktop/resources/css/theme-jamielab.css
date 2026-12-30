@@ -42,6 +42,18 @@
     --teal: #2ec4b6;
     --amber: #ffb000;
     --danger: #ff5f56;
+    --chart-1: #39ff88;
+    --chart-2: #ff5f56;
+    --chart-3: #d7e4dc;
+    --chart-4: #1c6a62;
+    --chart-5: #856007;
+    --chart-6: #909994;
+    --chart-7: #ffb000;
+    --chart-8: #2ec4b6;
+    --chart-9: #aa433d;
+    --chart-10: #29ab5d;
+    --chart-11: #5e6d67;
+    --chart-12: #ce9003;
     --color-bg: #0b0f0e;
     --color-sidebar-bg: #0b0f0e;
     --color-bg-accent: #121816;
@@ -96,6 +108,13 @@
     line-height: 22px;
     font-weight: 400;
 }
+:root[data-theme="jamielab"] .markdown-body h1 { color: #d7e4dc; }
+:root[data-theme="jamielab"] .markdown-body h2 { color: #d7e4dc; }
+:root[data-theme="jamielab"] .markdown-body h3 { color: #d7e4dc; }
+:root[data-theme="jamielab"] .markdown-body h4 { color: #d7e4dc; }
+:root[data-theme="jamielab"] .markdown-body h5 { color: #d7e4dc; }
+:root[data-theme="jamielab"] .markdown-body h6 { color: #d7e4dc; }
+:root[data-theme="jamielab"] .markdown-body code { color: #d7e4dc; }
 :root[data-theme="jamielab"] .markdown-body pre code { font-size: inherit; line-height: inherit; }
 :root[data-theme="jamielab"] .markdown-body pre,
 :root[data-theme="jamielab"] .codehilite {
@@ -104,7 +123,7 @@
     padding: 16px;
 }
 :root[data-theme="jamielab"] .codehilite pre { padding: 0; border: 0; margin: 0; }
-:root[data-theme="jamielab"] .doc-meta, :root[data-theme="jamielab"] .frontmatter-item dt {
+:root[data-theme="jamielab"] .frontmatter-item dt {
     font-size: 11px;
     line-height: 16px;
     font-weight: 500;

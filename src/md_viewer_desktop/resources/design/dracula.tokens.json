@@ -1,0 +1,116 @@
+{
+ "name": "dracula",
+ "version": 1,
+ "extends": "jamielab.tokens.json",
+ "source": "The official Dracula palette; borders and comments are lightened to stay readable.",
+ "scanlines": false,
+ "color": {
+  "themes": [
+   {
+    "id": "dark",
+    "name": "Dracula"
+   }
+  ],
+  "tokens": [
+   {
+    "name": "ground",
+    "value": "#282a36",
+    "usage": "Window and page background."
+   },
+   {
+    "name": "icon-background",
+    "value": "#000000",
+    "usage": "App icon tile."
+   },
+   {
+    "name": "panel",
+    "value": "#21222c",
+    "usage": "Selected rows, menus and code blocks."
+   },
+   {
+    "name": "hairline",
+    "value": "#44475a",
+    "usage": "Decorative dividers only; never a control border."
+   },
+   {
+    "name": "edge",
+    "value": "#7080b5",
+    "usage": "Input and button borders; 3:1+ on ground and panel."
+   },
+   {
+    "name": "ink",
+    "value": "#f8f8f2",
+    "usage": "Primary text."
+   },
+   {
+    "name": "ink-muted",
+    "value": "#9aa5c9",
+    "usage": "Secondary text and placeholders."
+   },
+   {
+    "name": "phosphor",
+    "value": "#bd93f9",
+    "usage": "The accent: primary actions, focus and reading position. Keeps the jamielab token name; text on it is ground."
+   },
+   {
+    "name": "teal",
+    "value": "#ff79c6",
+    "usage": "Links and the open file."
+   },
+   {
+    "name": "amber",
+    "value": "#ffb86c",
+    "usage": "Warnings."
+   },
+   {
+    "name": "danger",
+    "value": "#ff6e6e",
+    "usage": "Errors."
+   },
+   {
+    "name": "heading",
+    "value": "#bd93f9",
+    "usage": "Document headings."
+   }
+  ]
+ },
+ "code": {
+  "tokens": [
+   {
+    "name": "keyword",
+    "value": "#ff79c6",
+    "usage": "Keywords."
+   },
+   {
+    "name": "string",
+    "value": "#f1fa8c",
+    "usage": "Strings."
+   },
+   {
+    "name": "function",
+    "value": "#50fa7b",
+    "usage": "Function names and decorators."
+   },
+   {
+    "name": "type",
+    "value": "#8be9fd",
+    "usage": "Classes, built-ins and tags."
+   },
+   {
+    "name": "number",
+    "value": "#bd93f9",
+    "usage": "Numbers."
+   },
+   {
+    "name": "operator",
+    "value": "#ff79c6",
+    "usage": "Operators."
+   },
+   {
+    "name": "comment",
+    "value": "#9aa5c9",
+    "usage": "Comments."
+   }
+  ]
+ }
+}

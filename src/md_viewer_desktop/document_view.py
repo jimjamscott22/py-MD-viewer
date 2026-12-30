@@ -20,10 +20,13 @@ import hashlib
 import html
 import json
 import mimetypes
+import os
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from string import Template
 from typing import Any
+from urllib.parse import parse_qs, quote
 
 from PyQt6 import sip
 from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QTimer, QUrl, pyqtSignal
@@ -54,6 +57,7 @@ _APP_ROOTS = {
 }
 
 WELCOME_PATH = "/welcome"
+START_PREFIX = "/start/"  # start screen actions, see start_url()
 
 
 class NotFound(LookupError):
@@ -147,7 +151,6 @@ def build_page(
     content: str,
     doc_theme: str,
     metadata: dict[str, Any] | None = None,
-    meta_line: str = "",
 ) -> str:
     """Wrap rendered Markdown in the desktop page shell."""
     styles = []
@@ -167,7 +170,6 @@ def build_page(
         title=html.escape(title),
         extra_styles="".join(f'<link rel="stylesheet" href="{href}">\n' for href in styles),
         scripts="".join(f'<script src="{src}"></script>\n' for src in scripts),
-        meta_line=html.escape(meta_line),
         frontmatter=_frontmatter_html(metadata or {}),
         content=content,
     )
@@ -179,12 +181,66 @@ def _message_page(title: str, message: str, doc_theme: str, *, error: bool = Fal
     return build_page(title=title, content=body, doc_theme=doc_theme).encode()
 
 
+def display_path(path: Path) -> str:
+    """``~/notes/a.md`` style, for menus, tooltips and the start screen."""
+    try:
+        return f"~/{path.relative_to(Path.home()).as_posix()}"
+    except ValueError:
+        return str(path)
+
+
+def start_url(action: str, path: Path | None = None) -> str:
+    """Address of a start screen action; only the start screen may use one."""
+    # Bytes, not text: a Linux file name need not be valid UTF-8.
+    query = f"?path={quote(os.fsencode(path), safe='')}" if path is not None else ""
+    return f"{SCHEME}://{APP_HOST}{START_PREFIX}{action}{query}"
+
+
+def start_path(url: QUrl) -> str:
+    """The path carried by a :func:`start_url` address, ``""`` if none."""
+    query = url.query(QUrl.ComponentFormattingOption.FullyEncoded)
+    return parse_qs(query, errors="surrogateescape").get("path", [""])[0]
+
+
+def _printable(text: str) -> str:
+    """``text`` with undecodable file name bytes shown as a replacement mark."""
+    return os.fsencode(text).decode("utf-8", "replace")
+
+
+def welcome_html(recent: Sequence[Path]) -> str:
+    def link(css_class: str, url: str, inner: str) -> str:
+        return f'<a class="{css_class}" href="{html.escape(url, quote=True)}">{inner}</a>'
+
+    rows = "".join(
+        "<li>" + link(
+            "start-recent",
+            start_url("recent", path),
+            f"<strong>{html.escape(_printable(path.name))}</strong>"
+            f"<span>{html.escape(_printable(display_path(path.parent)))}</span>",
+        ) + "</li>"
+        for path in recent
+    )
+    recents = (
+        f'<h2>Recent</h2><ul class="start-list">{rows}</ul>'
+        if rows
+        else '<p class="start-note">Files you open will be listed here.</p>'
+    )
+    return (
+        '<div class="start"><h1>Open a Markdown file</h1><p class="start-actions">'
+        + link("start-button start-button-primary", start_url("file"), "Open file <kbd>Ctrl+O</kbd>")
+        + link("start-button", start_url("folder"), "Open folder <kbd>Ctrl+Shift+O</kbd>")
+        + '</p><p class="start-note">You can also drop files or a folder on this window.</p>'
+        + f"{recents}</div>"
+    )
+
+
 def resolve_request(
     base_dir: Path | None,
     host: str,
     path: str,
     doc_theme: str,
     overrides: dict[Path, str] | None = None,
+    recent: Sequence[Path] = (),
 ) -> Response:
     """Map an ``mdview://<host><path>`` request to a response body.
 
@@ -197,14 +253,13 @@ def resolve_request(
     rel = path.lstrip("/")
     if host == APP_HOST:
         if path == WELCOME_PATH:
-            return Response(
-                _message_page("MD Viewer", "no file open · File → Open… (Ctrl+O)", doc_theme),
-                "text/html",
-            )
-        if rel == "css/print.css":
-            from .theme import print_code_css
+            page = build_page(title="MD Viewer", content=welcome_html(recent), doc_theme=doc_theme)
+            return Response(page.encode(), "text/html")
+        if rel in ("css/print.css", "css/palettes.css"):
+            from .theme import palettes_css, print_code_css
 
-            return Response(print_code_css().encode(), "text/css")
+            build = print_code_css if rel == "css/print.css" else palettes_css
+            return Response(build().encode(), "text/css")
         target = _APP_ROOTS.get(rel)
         if target is None:
             target = validate_path(RESOURCES, rel)
@@ -237,7 +292,6 @@ def resolve_request(
             content=content,
             doc_theme=doc_theme,
             metadata=metadata,
-            meta_line=rel,
         )
         return Response(page.encode(), "text/html")
 
@@ -271,6 +325,7 @@ class SchemeHandler(QWebEngineUrlSchemeHandler):
         self.roots: dict[str, Path] = {}
         self.doc_theme = "jamielab"
         self.overrides: dict[Path, str] = {}
+        self.recent_files: Callable[[], list[Path]] = list  # for the start screen
 
     def add_root(self, root: Path) -> str:
         """Serve ``root`` under its own host; returns the host."""
@@ -283,7 +338,10 @@ class SchemeHandler(QWebEngineUrlSchemeHandler):
         path = url.path(QUrl.ComponentFormattingOption.FullyDecoded)
         try:
             root = self.roots.get(url.host())
-            response = resolve_request(root, url.host(), path, self.doc_theme, self.overrides)
+            recent = self.recent_files() if path == WELCOME_PATH else ()
+            response = resolve_request(
+                root, url.host(), path, self.doc_theme, self.overrides, recent
+            )
         except PathOutsideBaseError:
             job.fail(QWebEngineUrlRequestJob.Error.RequestDenied)
             return
@@ -309,6 +367,7 @@ class DocumentPage(QWebEnginePage):
 
     openDocument = pyqtSignal(str, str)  # rel_path, fragment
     linkBlocked = pyqtSignal(str)
+    actionRequested = pyqtSignal(str, str)  # start screen action, path ("" if none)
 
     EXTERNAL_SCHEMES = {"http", "https", "mailto"}
 
@@ -322,6 +381,17 @@ class DocumentPage(QWebEnginePage):
 
         if scheme in self.EXTERNAL_SCHEMES:
             QDesktopServices.openUrl(url)
+            return False
+
+        # Start screen actions, and only from the start screen itself: a
+        # document must not be able to open other files or dialogs.
+        if (
+            scheme == SCHEME
+            and url.host() == APP_HOST
+            and url.path().startswith(START_PREFIX)
+            and self.url() == welcome_url()
+        ):
+            self.actionRequested.emit(url.path().removeprefix(START_PREFIX), start_path(url))
             return False
 
         # Only links within the same root folder: the host is the root.
@@ -371,6 +441,11 @@ class DocumentView(QWebEngineView):
         if self.root is None or self.current_path is None:
             return None
         return self.root / self.current_path
+
+    def shows_current_path(self) -> bool:
+        """Whether the page on screen is ``current_path``, not the one before it."""
+        url = self.url()
+        return url.host() == self.host and rel_path_from_url(url) == self.current_path
 
     def show_welcome(self) -> None:
         self.current_path = None
@@ -433,6 +508,22 @@ class DocumentView(QWebEngineView):
             callback(headings)
 
         self._page.runJavaScript("window.mdviewHeadings ? window.mdviewHeadings() : []", done)
+
+    def fetch_reading(self, callback) -> None:
+        """Call ``callback(index, fraction, at_end)`` with the reading position."""
+
+        def done(value) -> None:
+            if not sip.isdeleted(self) and isinstance(value, list) and len(value) == 3:
+                callback(int(value[0]), float(value[1]), bool(value[2]))
+
+        self._page.runJavaScript("window.mdviewReading ? window.mdviewReading() : null", done)
+
+    def fetch_word_count(self, callback) -> None:
+        def done(value) -> None:
+            if not sip.isdeleted(self) and isinstance(value, (int, float)):
+                callback(int(value))
+
+        self._page.runJavaScript("window.mdviewWords", done)
 
     def when_rendered(self, callback, timeout_ms: int = 5000) -> None:
         """Call ``callback()`` once Mermaid has finished (re)drawing."""

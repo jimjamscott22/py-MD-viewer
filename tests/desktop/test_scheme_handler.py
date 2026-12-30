@@ -1,5 +1,7 @@
 """mdview:// request resolution and link routing."""
 
+import re
+
 import pytest
 from PyQt6.QtCore import QUrl
 
@@ -140,6 +142,18 @@ def test_print_css_is_light_and_print_only():
     assert 'href="mdview://app/css/print.css" media="print"' in page
 
 
+def test_palettes_css_is_scoped_to_each_theme():
+    response = resolve_request(None, "app", "/css/palettes.css", "light")
+    css = response.body.decode()
+    assert response.mime == "text/css"
+    for attr in ("terminal", "amber", "dracula", "nord", "light"):
+        assert f':root[data-theme="{attr}"] .codehilite .k ' in css
+    selectors = re.findall(r"^([^\s}/][^{]*)\{", css, re.M)
+    parts = [part.strip() for selector in selectors for part in selector.split(",")]
+    assert parts and all(part.startswith(":root[data-theme=") for part in parts)
+    assert "mdview://app/css/palettes.css" in build_page(title="t", content="", doc_theme="nord")
+
+
 def test_app_host_rejects_traversal():
     with pytest.raises(PathOutsideBaseError):
         resolve_request(None, "app", "/../theme.py", "jamielab")
@@ -149,7 +163,15 @@ def test_welcome_page():
     response = resolve_request(None, "app", "/welcome", "light")
     page = response.body.decode()
     assert 'data-theme="light"' in page
-    assert "no file open" in page
+    assert "Open file" in page and "Open folder" in page
+    assert "Files you open will be listed here" in page
+
+
+def test_welcome_page_escapes_recent_names(tmp_path):
+    name = "a & <b> #1.md"
+    page = resolve_request(None, "app", "/welcome", "", None, [tmp_path / name]).body.decode()
+    assert "<strong>a &amp; &lt;b&gt; #1.md</strong>" in page
+    assert "%20%26%20%3Cb%3E%20%231.md" in page
 
 
 def test_doc_url_round_trips_unicode_and_spaces():

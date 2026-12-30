@@ -1,4 +1,4 @@
-"""Main window: menus, toolbar, file tree + contents docks, document tabs."""
+"""Main window: top bar, file tree + contents docks, document tabs."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PyQt6 import sip
-from PyQt6.QtCore import QLocale, QMarginsF, QSize, Qt, QTimer
+from PyQt6.QtCore import QLocale, QMarginsF, Qt, QTimer
 from PyQt6.QtGui import (
     QAction,
     QActionGroup,
@@ -24,16 +24,14 @@ from PyQt6.QtWebEngineCore import QWebEngineFindTextResult, QWebEnginePage, QWeb
 from PyQt6.QtWidgets import (
     QApplication,
     QDockWidget,
+    QHBoxLayout,
     QFileDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
     QMessageBox,
-    QSplitter,
     QStackedWidget,
     QTabBar,
-    QTabWidget,
-    QToolBar,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -52,7 +50,8 @@ from md_preview_core.storage import (
 from . import __version__
 from . import icons
 from . import theme as theme_mod
-from .document_view import SCHEME, DocumentView, SchemeHandler
+from .document_tabs import DocumentTabs
+from .document_view import SCHEME, DocumentView, SchemeHandler, display_path
 from .editor import MarkdownEditor
 from .file_tree import FileTree
 from .file_operations import FileOperations
@@ -61,29 +60,31 @@ from .settings import SessionTab, Settings
 from .search_panel import SearchPanel
 from .theme import Theme
 from .toc_panel import TocPanel
+from .top_bar import TopBar
 from .watcher_bridge import WatcherBridge
 
 APP_NAME = "MD Viewer"
 ZOOM_STEPS = (0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0)
 RECENT_SHOWN = 10
 PREVIEW_DEBOUNCE_MS = 300
+READING_THROTTLE_MS = 50
+WORDS_PER_MINUTE = 200
 
 
 @dataclass(frozen=True)
 class DocTheme:
     key: str  # stored in QSettings
     label: str  # View → Theme menu text
-    attr: str  # data-theme value understood by style.css / theme-jamielab.css
-    jamielab_chrome: bool  # False → stock light Fusion chrome
+    attr: str  # data-theme value on the page
 
 
 DOC_THEMES = (
-    DocTheme("jamielab", "jamielab", "jamielab", True),
-    DocTheme("terminal", "Terminal", "", True),
-    DocTheme("amber", "Amber", "amber", True),
-    DocTheme("dracula", "Dracula", "dracula", True),
-    DocTheme("nord", "Nord", "nord", True),
-    DocTheme("paper", "Paper", "light", False),
+    DocTheme("jamielab", "jamielab", "jamielab"),
+    DocTheme("terminal", "Terminal", "terminal"),
+    DocTheme("amber", "Amber", "amber"),
+    DocTheme("dracula", "Dracula", "dracula"),
+    DocTheme("nord", "Nord", "nord"),
+    DocTheme("paper", "Paper", "light"),
 )
 DOC_THEMES_BY_KEY = {t.key: t for t in DOC_THEMES}
 
@@ -92,21 +93,15 @@ def is_markdown(path: Path) -> bool:
     return path.suffix.lower() == ".md"
 
 
-def display_path(path: Path) -> str:
-    """``~/notes/a.md`` style, for menus and tooltips."""
-    try:
-        return f"~/{path.relative_to(Path.home()).as_posix()}"
-    except ValueError:
-        return str(path)
-
-
 class MainWindow(QMainWindow):
     def __init__(self, app: QApplication, theme: Theme, settings: Settings):
         super().__init__()
         self._app = app
-        self._theme = theme
+        self._default_theme = theme
         self._settings = settings
         self._doc_theme = DOC_THEMES_BY_KEY.get(settings.theme, DOC_THEMES[0])
+        # What the window is drawn with: follows the document theme.
+        self._theme = self._window_theme()
         self._zoom = settings.zoom
         self.base_dir: Path | None = None
         self._watchers: dict[Path, WatcherBridge] = {}
@@ -132,36 +127,24 @@ class MainWindow(QMainWindow):
         self._profile = QWebEngineProfile(app)
         self._scheme_handler = SchemeHandler(self)
         self._scheme_handler.doc_theme = self._doc_theme.attr
+        self._scheme_handler.recent_files = self._recent_files
         self._profile.installUrlSchemeHandler(SCHEME.encode(), self._scheme_handler)
 
-        # ── Central area: tabs + find bar ──
-        self.tabs = QTabWidget(self)
-        self.tabs.setDocumentMode(True)
-        self.tabs.setTabsClosable(True)
-        self.tabs.setMovable(True)
-        self.tabs.setAccessibleName("Documents")
-        self.tabs.tabCloseRequested.connect(self.close_tab)
-        self.tabs.currentChanged.connect(self._on_current_tab_changed)
+        # ── Central area: tab bar over editor | (pages + find bar) ──
         self.find_bar = FindBar(theme, self)
         self.find_bar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.find_bar.findRequested.connect(self._find)
         self.find_bar.closed.connect(self._clear_find)
-        central = QWidget(self)
-        central_layout = QVBoxLayout(central)
-        central_layout.setContentsMargins(0, 0, 0, 0)
-        central_layout.setSpacing(0)
-        central_layout.addWidget(self.tabs, 1)
-        central_layout.addWidget(self.find_bar)
-        # Editor (left, only while editing) beside the tabs holding the preview.
-        self.editor_stack = QStackedWidget(self)
+        self.editor_stack = QStackedWidget(self)  # shown only while editing
         self.editor_stack.hide()
-        self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        self.splitter.setChildrenCollapsible(False)
-        self.splitter.addWidget(self.editor_stack)
-        self.splitter.addWidget(central)
-        self.splitter.setStretchFactor(0, 1)
-        self.splitter.setStretchFactor(1, 1)
-        self.setCentralWidget(self.splitter)
+        self.tabs = DocumentTabs(self.editor_stack, self.find_bar, self)
+        self.tabs.currentChanged.connect(self._on_current_tab_changed)
+        self.splitter = self.tabs.splitter
+        self.setCentralWidget(self.tabs)
+        self._reading_timer = QTimer(self)
+        self._reading_timer.setSingleShot(True)
+        self._reading_timer.setInterval(READING_THROTTLE_MS)
+        self._reading_timer.timeout.connect(self._refresh_reading)
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
         self._preview_timer.setInterval(PREVIEW_DEBOUNCE_MS)
@@ -191,23 +174,25 @@ class MainWindow(QMainWindow):
         files_layout.setSpacing(theme.space["space-2"])
         files_layout.addWidget(self.file_filter)
         files_layout.addWidget(self.tree, 1)
-        self.files_dock = self._dock("FILES", "files-dock", files_panel, Qt.DockWidgetArea.LeftDockWidgetArea)
+        self.files_dock = self._dock("Files", "files-dock", files_panel, Qt.DockWidgetArea.LeftDockWidgetArea)
         self.resizeDocks([self.files_dock], [280], Qt.Orientation.Horizontal)
 
-        self.toc = TocPanel(self)
+        self.toc = TocPanel(self._theme, self)
         self.toc.headingActivated.connect(self._scroll_to_heading)
-        self.toc_dock = self._dock("CONTENTS", "toc-dock", self.toc, Qt.DockWidgetArea.RightDockWidgetArea)
+        self.toc_dock = self._dock("Contents", "toc-dock", self.toc, Qt.DockWidgetArea.RightDockWidgetArea)
         self.resizeDocks([self.toc_dock], [240], Qt.Orientation.Horizontal)
 
         self.search_panel = SearchPanel(self)
         self.search_panel.resultActivated.connect(self._open_search_result)
-        self.search_dock = self._dock("SEARCH", "search-dock", self.search_panel, Qt.DockWidgetArea.LeftDockWidgetArea)
+        self.search_dock = self._dock("Search", "search-dock", self.search_panel, Qt.DockWidgetArea.LeftDockWidgetArea)
         self.search_dock.hide()
         self.search_dock.visibilityChanged.connect(self._on_search_dock_visible)
 
         self.status_label = QLabel(self)
+        self.stats_label = QLabel(self)
         self.zoom_label = QLabel(self)
         self.statusBar().addWidget(self.status_label, 1)
+        self.statusBar().addPermanentWidget(self.stats_label)
         self.statusBar().addPermanentWidget(self.zoom_label)
         self.statusBar().setSizeGripEnabled(False)
 
@@ -216,9 +201,18 @@ class MainWindow(QMainWindow):
         self._tree_refresh.setInterval(200)
         self._tree_refresh.timeout.connect(self._refresh_tree)
 
+        self.top_bar = TopBar(self._theme, self)
         self._new_tab().show_welcome()
         self._build_menus()
-        self._build_toolbar()
+        self.top_bar.build(
+            files=self.toggle_files_action,
+            find=self.find_action,
+            contents=self.toggle_toc_action,
+            edit=self.edit_action,
+            save=self.save_action,
+        )
+        # Not menuBar(): that would replace the row with a bare menu bar.
+        self.setMenuWidget(self.top_bar)
         self._restore_geometry()
         self._apply_chrome()
         self._update_zoom_label()
@@ -227,11 +221,11 @@ class MainWindow(QMainWindow):
         body = QWidget(self)
         layout = QVBoxLayout(body)
         margin = self._theme.space["space-2"]
-        layout.setContentsMargins(margin, margin, margin, margin)
-        layout.setSpacing(self._theme.space["space-2"])
+        layout.setContentsMargins(margin, 0, margin, margin)
+        layout.setSpacing(margin)
         layout.addWidget(widget)
-        # QSS has no text-transform; label tokens are uppercase in UI.
         dock = QDockWidget(title, self)
+        dock.setTitleBarWidget(self._dock_title(title, dock))
         dock.setObjectName(name)
         dock.setWidget(body)
         dock.setFeatures(
@@ -241,10 +235,28 @@ class MainWindow(QMainWindow):
         self.addDockWidget(area, dock)
         return dock
 
-    # ── Menus / toolbar ─────────────────────────────────────────────
+    def _dock_title(self, title: str, dock: QDockWidget) -> QWidget:
+        """A quiet title that still drags the panel and closes it."""
+        bar = QWidget(dock)
+        layout = QHBoxLayout(bar)
+        margin = self._theme.space["space-2"]
+        layout.setContentsMargins(margin * 3 // 2, margin, margin, margin)
+        label = QLabel(title, bar)
+        label.setProperty("muted", True)
+        close = QToolButton(bar)
+        close.setObjectName("dock-close")
+        close.setToolTip(f"Hide {title.lower()}")
+        close.setAccessibleName(f"Hide {title.lower()} panel")
+        close.clicked.connect(dock.close)
+        self._icon_targets.append((close, "x"))
+        layout.addWidget(label, 1)
+        layout.addWidget(close)
+        return bar
+
+    # ── Menus ───────────────────────────────────────────────────────
 
     def _build_menus(self) -> None:
-        file_menu = self.menuBar().addMenu("&File")
+        file_menu = self.top_bar.menu_bar.addMenu("&File")
         self.open_action = self._action(
             file_menu, "&Open…", QKeySequence.StandardKey.Open, self.choose_file, icon="file-text"
         )
@@ -274,7 +286,7 @@ class MainWindow(QMainWindow):
         file_menu.addSeparator()
         self._action(file_menu, "&Quit", QKeySequence.StandardKey.Quit, self.close)
 
-        edit_menu = self.menuBar().addMenu("&Edit")
+        edit_menu = self.top_bar.menu_bar.addMenu("&Edit")
         self.edit_action = self._action(
             edit_menu, "&Edit Source", QKeySequence("Ctrl+E"), self.toggle_editor, icon="pencil"
         )
@@ -283,16 +295,19 @@ class MainWindow(QMainWindow):
         self.find_action = self._action(
             edit_menu, "&Find…", QKeySequence.StandardKey.Find, self.find_bar.open_bar, icon="search"
         )
+        self.find_action.setToolTip("Find in page (Ctrl+F)")
         self._action(edit_menu, "Find &Next", QKeySequence.StandardKey.FindNext, self.find_bar.find_next)
         self._action(
             edit_menu, "Find Pre&vious", QKeySequence.StandardKey.FindPrevious, self.find_bar.find_previous
         )
         self._action(edit_menu, "Find in &Folder…", QKeySequence("Ctrl+Shift+F"), self.open_content_search, icon="search")
 
-        view_menu = self.menuBar().addMenu("&View")
-        toggle_files = self.files_dock.toggleViewAction()
+        view_menu = self.top_bar.menu_bar.addMenu("&View")
+        toggle_files = self.toggle_files_action = self.files_dock.toggleViewAction()
         toggle_files.setText("&Files Panel")
         toggle_files.setShortcut(QKeySequence("Ctrl+Shift+E"))
+        toggle_files.setToolTip("Files panel (Ctrl+Shift+E)")
+        self._icon_targets.append((toggle_files, "panel-left"))
         view_menu.addAction(toggle_files)
         toggle_search = self.search_dock.toggleViewAction()
         toggle_search.setText("&Search Panel")
@@ -300,6 +315,7 @@ class MainWindow(QMainWindow):
         self.toggle_toc_action = self.toc_dock.toggleViewAction()
         self.toggle_toc_action.setText("&Contents Panel")
         self.toggle_toc_action.setShortcut(QKeySequence("Ctrl+Shift+T"))
+        self.toggle_toc_action.setToolTip("Contents panel (Ctrl+Shift+T)")
         self._icon_targets.append((self.toggle_toc_action, "list-tree"))
         view_menu.addAction(self.toggle_toc_action)
         view_menu.addSeparator()
@@ -332,30 +348,8 @@ class MainWindow(QMainWindow):
             theme_menu.addAction(action)
             self.theme_actions[doc_theme.key] = action
 
-        help_menu = self.menuBar().addMenu("&Help")
+        help_menu = self.top_bar.menu_bar.addMenu("&Help")
         self._action(help_menu, "&About MD Viewer", None, self.show_about)
-
-    def _build_toolbar(self) -> None:
-        toolbar = QToolBar("Toolbar", self)
-        toolbar.setObjectName("main-toolbar")
-        toolbar.setMovable(False)
-        toolbar.setFloatable(False)
-        toolbar.setIconSize(QSize(icons.ICON_SIZE, icons.ICON_SIZE))
-        for action in (self.open_action, self.open_folder_action, self.reload_action):
-            toolbar.addAction(action)
-        toolbar.addAction(self.edit_action)
-        toolbar.addAction(self.save_action)
-        toolbar.addSeparator()
-        toolbar.addAction(self.find_action)
-        toolbar.addAction(self.toggle_toc_action)
-        toolbar.addSeparator()
-        toolbar.addAction(self.zoom_out_action)
-        toolbar.addAction(self.zoom_in_action)
-        toolbar.addSeparator()
-        toolbar.addAction(self.print_action)
-        toolbar.addAction(self.export_pdf_action)
-        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, toolbar)
-        self.toolbar = toolbar
 
     def _action(self, menu, text, shortcut, slot, *, icon: str | None = None) -> QAction:
         action = QAction(text, self)
@@ -368,10 +362,7 @@ class MainWindow(QMainWindow):
         return action
 
     def _apply_icons(self) -> None:
-        if self._doc_theme.jamielab_chrome:
-            colors = icons.IconColors.from_theme(self._theme)
-        else:
-            colors = icons.IconColors.from_palette(self._app.palette())
+        colors = icons.IconColors.from_theme(self._theme)
         for target, name in self._icon_targets:
             target.setIcon(icons.icon(name, colors))
         self._close_icon = icons.icon("x", colors)
@@ -381,9 +372,18 @@ class MainWindow(QMainWindow):
             if (button := bar.tabButton(index, QTabBar.ButtonPosition.RightSide)) is not None:
                 button.setIcon(self._close_icon)
 
+    def _recent_files(self) -> list[Path]:
+        def available(path: Path) -> bool:
+            try:
+                return path.is_file()
+            except OSError:  # Python < 3.14 raises if the folder can't be entered
+                return False
+
+        return [p for p in self._settings.recent_files if available(p)][:RECENT_SHOWN]
+
     def _populate_recent_menu(self) -> None:
         self.recent_menu.clear()
-        recent = [p for p in self._settings.recent_files if p.is_file()][:RECENT_SHOWN]
+        recent = self._recent_files()
         for path in recent:
             action = self.recent_menu.addAction(f"{path.name}  ·  {display_path(path.parent)}")
             action.setToolTip(str(path))
@@ -396,6 +396,17 @@ class MainWindow(QMainWindow):
 
     def _clear_recent(self) -> None:
         self._settings.recent_files = []
+        for view in self.views():
+            if view.current_path is None:
+                view.show_welcome()  # it lists the recent files
+
+    def _on_start_action(self, action: str, path: str) -> None:
+        if action == "file":
+            self.choose_file()
+        elif action == "folder":
+            self.choose_folder()
+        elif action == "recent" and path:
+            self.open_path(Path(path))
 
     # ── Tabs ────────────────────────────────────────────────────────
 
@@ -420,14 +431,17 @@ class MainWindow(QMainWindow):
         # Queued: starting a new load from inside acceptNavigationRequest
         # re-enters Chromium's navigation and aborts the process.
         page.openDocument.connect(self._on_link_to_document, Qt.ConnectionType.QueuedConnection)
+        page.actionRequested.connect(self._on_start_action, Qt.ConnectionType.QueuedConnection)
         page.linkBlocked.connect(self._on_link_blocked)
+        page.scrollPositionChanged.connect(self._on_page_moved)
+        page.contentsSizeChanged.connect(self._on_page_moved)
         page.findTextFinished.connect(self._on_find_result)
         page.pdfPrintingFinished.connect(self._on_pdf_finished)
         view.printFinished.connect(self._on_print_finished)
         view.loadFinished.connect(self._on_load_finished)
         view.renderProcessTerminated.connect(self._on_render_process_terminated)
         index = self.tabs.addTab(view, "welcome")
-        close = QToolButton(self.tabs)
+        close = QToolButton(self.tabs.tabBar())
         close.setObjectName("tab-close")
         close.setAutoRaise(True)
         close.setToolTip("close tab (Ctrl+W)")
@@ -456,6 +470,7 @@ class MainWindow(QMainWindow):
 
     def _scroll_to_heading(self, anchor: str) -> None:
         self.view.scroll_to_anchor(anchor)
+        self._refresh_reading()  # nothing scrolls if it is already in view
 
     def _on_link_blocked(self, url: str) -> None:
         self.show_status(f"link blocked · {url}", "warning")
@@ -523,7 +538,9 @@ class MainWindow(QMainWindow):
             view.setZoomFactor(self._zoom)
         if view is self.view:
             self._refresh_toc()
-        if ok and self._pending_search is not None and self._pending_search[0] is view:
+        # The page being replaced can still report in after the result was opened.
+        pending = self._pending_search is not None and self._pending_search[0] is view
+        if ok and pending and view.shows_current_path():
             _, result, query = self._pending_search
             self._pending_search = None
             self._highlight_search_result(view, result, query)
@@ -841,6 +858,7 @@ class MainWindow(QMainWindow):
         view.editor = editor
         self.editor_stack.addWidget(editor)
         self._sync_editor_pane()
+        self._update_top_bar()
         editor.setFocus()
         self.show_status(f"editing · {view.current_path}")
 
@@ -1079,14 +1097,38 @@ class MainWindow(QMainWindow):
         view = self.view
         if view is None or not view.current_path:
             self.toc.set_headings([])
+            self.stats_label.clear()
             return
 
         def done(headings, v=view) -> None:
             # JavaScript replies can arrive while the window is being torn down.
             if not sip.isdeleted(self.tabs) and v is self.view:
                 self.toc.set_headings(headings)
+                self._refresh_reading()
+
+        def words(count, v=view) -> None:
+            if not sip.isdeleted(self.tabs) and v is self.view and v.current_path:
+                minutes = max(1, round(count / WORDS_PER_MINUTE))
+                self.stats_label.setText(f"{count:,} word{'' if count == 1 else 's'} · {minutes} min read")
 
         view.fetch_headings(done)
+        view.fetch_word_count(words)
+
+    def _on_page_moved(self, *_args) -> None:
+        # Throttled, not debounced: the line keeps up during a long scroll.
+        if self._sender_view() is self.view and not self._reading_timer.isActive():
+            self._reading_timer.start()
+
+    def _refresh_reading(self) -> None:
+        view = self.view
+        if view is None or not view.current_path:
+            return
+
+        def done(index, fraction, at_end, v=view) -> None:
+            if not sip.isdeleted(self.tabs) and v is self.view:
+                self.toc.set_reading(index, fraction, at_end)
+
+        view.fetch_reading(done)
 
     # ── Find in page ────────────────────────────────────────────────
 
@@ -1132,7 +1174,7 @@ class MainWindow(QMainWindow):
         self.set_zoom(1.0)
 
     def _update_zoom_label(self) -> None:
-        self.zoom_label.setText("" if abs(self._zoom - 1.0) < 1e-6 else f"{round(self._zoom * 100)}%")
+        self.zoom_label.setText(f"{round(self._zoom * 100)}%")
 
     # ── Print / PDF ─────────────────────────────────────────────────
 
@@ -1219,11 +1261,20 @@ class MainWindow(QMainWindow):
     def doc_theme(self) -> DocTheme:
         return self._doc_theme
 
+    def _window_theme(self) -> Theme:
+        """Tokens the window is drawn with, matching the document theme."""
+        if self._doc_theme is DOC_THEMES[0]:
+            return self._default_theme
+        return theme_mod.load_named_theme(self._doc_theme.key)
+
     def _apply_chrome(self) -> None:
-        if self._doc_theme.jamielab_chrome:
-            theme_mod.apply(self._app, self._theme)
-        else:
-            theme_mod.clear(self._app)
+        self._theme = self._window_theme()
+        theme_mod.apply(self._app, self._theme)
+        self.top_bar.path.set_theme(self._theme)
+        self.toc.set_theme(self._theme)
+        for view in self.views():
+            if view.editor is not None:
+                view.editor.set_theme(self._theme)
         self._apply_icons()
 
     # ── Status / title / about ──────────────────────────────────────
@@ -1236,6 +1287,7 @@ class MainWindow(QMainWindow):
             self.status_label.style().polish(self.status_label)
 
     def _update_title(self) -> None:
+        self._update_top_bar()
         if self.view is not None and self.view.current_path:
             dirty = "*" if self.view.editor is not None and self.view.editor.dirty else ""
             self.setWindowTitle(f"{dirty}{Path(self.view.current_path).name} — {APP_NAME}")
@@ -1243,6 +1295,19 @@ class MainWindow(QMainWindow):
             self.setWindowTitle(f"{self.base_dir.name or self.base_dir} — {APP_NAME}")
         else:
             self.setWindowTitle(APP_NAME)
+
+    def _update_top_bar(self) -> None:
+        view = self.view
+        has_document = view is not None and bool(view.current_path)
+        if has_document:
+            *folders, name = Path(view.current_path).parts
+            self.top_bar.path.set_path([view.root.name, *folders], name)
+        else:
+            self.top_bar.path.set_path([], self.base_dir.name if self.base_dir else "")
+        if hasattr(self.top_bar, "edit_button"):  # tab changes fire while the window is built
+            self.top_bar.set_mode(
+                has_document=has_document, editing=has_document and view.editor is not None
+            )
 
     def show_about(self) -> None:
         box = QMessageBox(self)

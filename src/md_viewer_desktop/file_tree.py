@@ -15,6 +15,8 @@ from PyQt6.QtWidgets import QAbstractItemView, QApplication, QMenu, QTreeView
 
 from md_preview_core.files import build_file_tree
 
+from .toc_panel import paint_placeholder
+
 PATH_ROLE = Qt.ItemDataRole.UserRole + 1
 IS_DIR_ROLE = Qt.ItemDataRole.UserRole + 2
 
@@ -69,6 +71,12 @@ class FileTree(QTreeView):
         trash.setEnabled(is_file)
         trash.triggered.connect(lambda: self.trashRequested.emit(root, path))
         return menu
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        super().paintEvent(event)
+        if not self._items:
+            text = "Open a folder to list its files" if self._base_dir is None else "No Markdown files here"
+            paint_placeholder(self, text, 4)
 
     def _show_context_menu(self, position: QPoint) -> None:
         menu = self.context_menu(self.indexAt(position))
