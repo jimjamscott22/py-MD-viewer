@@ -542,6 +542,10 @@ QTabBar::tab {{ background: {ground}; color: {ink_muted}; padding: {space_2}px {
 QTabBar::tab:selected {{ background: {panel}; color: {ink}; }}
 QTabBar::tab:hover {{ color: {ink}; }}
 QTabBar::tab:selected:focus {{ border-bottom-color: {ink_muted}; }}
+QTabBar#panel-tabs::tab {{ background: transparent; border: 0; border-bottom: 1px solid transparent;
+                           padding: 0 0 {space_1}px 0; margin-right: {space_4}px; }}
+QTabBar#panel-tabs::tab:selected {{ border-bottom-color: {phosphor}; }}
+QTabBar#panel-tabs::tab:focus {{ color: {phosphor}; }}
 #tab-rule {{ background: {hairline}; }}
 
 #top-bar {{ border-bottom: 1px solid {hairline}; }}

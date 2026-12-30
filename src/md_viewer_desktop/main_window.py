@@ -57,7 +57,9 @@ from .file_tree import FileTree
 from .file_operations import FileOperations
 from .find_bar import FindBar
 from .settings import SessionTab, Settings
+from .panel_fit import PanelFit
 from .search_panel import SearchPanel
+from .status_messages import StatusMessages
 from .theme import Theme
 from .toc_panel import TocPanel
 from .top_bar import TopBar
@@ -69,6 +71,10 @@ RECENT_SHOWN = 10
 PREVIEW_DEBOUNCE_MS = 300
 READING_THROTTLE_MS = 50
 WORDS_PER_MINUTE = 200
+FILES_WIDTH, CONTENTS_WIDTH = 280, 240
+# Narrower than this and the side panels give way to the document.
+READING_WIDTH, EDITING_WIDTH = 480, 640
+FILES_TAB, SEARCH_TAB = 0, 1
 
 
 @dataclass(frozen=True)
@@ -114,7 +120,7 @@ class MainWindow(QMainWindow):
         self._pending_search = None
         self._search_navigation = 0
         self._preview_views: set[DocumentView] = set()
-        self._search_stale = False  # files changed while the search dock was hidden
+        self._search_stale = False  # files changed while the search tab was hidden
 
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(icons.app_icon())
@@ -174,21 +180,36 @@ class MainWindow(QMainWindow):
         files_layout.setSpacing(theme.space["space-2"])
         files_layout.addWidget(self.file_filter)
         files_layout.addWidget(self.tree, 1)
-        self.files_dock = self._dock("Files", "files-dock", files_panel, Qt.DockWidgetArea.LeftDockWidgetArea)
-        self.resizeDocks([self.files_dock], [280], Qt.Orientation.Horizontal)
+        self.search_panel = SearchPanel(self._theme, self)
+        self.search_panel.resultActivated.connect(self._open_search_result)
+        self.side_tabs = QTabBar(self)
+        self.side_tabs.setObjectName("panel-tabs")
+        self.side_tabs.setAccessibleName("Side panel")
+        self.side_tabs.setDrawBase(False)
+        side_stack = QStackedWidget(self)
+        for title, panel in (("Files", files_panel), ("Search", self.search_panel)):
+            self.side_tabs.addTab(title)
+            side_stack.addWidget(panel)
+        self.side_tabs.currentChanged.connect(side_stack.setCurrentIndex)
+        self.side_tabs.currentChanged.connect(self._on_side_panel_changed)
+        self.files_dock = self._dock(
+            "Files", "files-dock", side_stack, Qt.DockWidgetArea.LeftDockWidgetArea, header=self.side_tabs
+        )
+        self.files_dock.visibilityChanged.connect(self._on_side_panel_changed)
+        self.resizeDocks([self.files_dock], [FILES_WIDTH], Qt.Orientation.Horizontal)
 
         self.toc = TocPanel(self._theme, self)
         self.toc.headingActivated.connect(self._scroll_to_heading)
         self.toc_dock = self._dock("Contents", "toc-dock", self.toc, Qt.DockWidgetArea.RightDockWidgetArea)
-        self.resizeDocks([self.toc_dock], [240], Qt.Orientation.Horizontal)
-
-        self.search_panel = SearchPanel(self)
-        self.search_panel.resultActivated.connect(self._open_search_result)
-        self.search_dock = self._dock("Search", "search-dock", self.search_panel, Qt.DockWidgetArea.LeftDockWidgetArea)
-        self.search_dock.hide()
-        self.search_dock.visibilityChanged.connect(self._on_search_dock_visible)
+        self.resizeDocks([self.toc_dock], [CONTENTS_WIDTH], Qt.Orientation.Horizontal)
+        self.panel_fit = PanelFit(
+            self,
+            {self.toc_dock: CONTENTS_WIDTH, self.files_dock: FILES_WIDTH},
+            lambda: READING_WIDTH if self.editor_stack.isHidden() else EDITING_WIDTH,
+        )
 
         self.status_label = QLabel(self)
+        self._status = StatusMessages(self.status_label)
         self.stats_label = QLabel(self)
         self.zoom_label = QLabel(self)
         self.statusBar().addWidget(self.status_label, 1)
@@ -214,10 +235,13 @@ class MainWindow(QMainWindow):
         # Not menuBar(): that would replace the row with a bare menu bar.
         self.setMenuWidget(self.top_bar)
         self._restore_geometry()
+        self.panel_fit.start()
         self._apply_chrome()
         self._update_zoom_label()
 
-    def _dock(self, title: str, name: str, widget: QWidget, area: Qt.DockWidgetArea) -> QDockWidget:
+    def _dock(
+        self, title: str, name: str, widget: QWidget, area: Qt.DockWidgetArea, header: QWidget | None = None
+    ) -> QDockWidget:
         body = QWidget(self)
         layout = QVBoxLayout(body)
         margin = self._theme.space["space-2"]
@@ -225,7 +249,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(margin)
         layout.addWidget(widget)
         dock = QDockWidget(title, self)
-        dock.setTitleBarWidget(self._dock_title(title, dock))
+        dock.setTitleBarWidget(self._dock_title(title, dock, header))
         dock.setObjectName(name)
         dock.setWidget(body)
         dock.setFeatures(
@@ -235,21 +259,23 @@ class MainWindow(QMainWindow):
         self.addDockWidget(area, dock)
         return dock
 
-    def _dock_title(self, title: str, dock: QDockWidget) -> QWidget:
+    def _dock_title(self, title: str, dock: QDockWidget, header: QWidget | None) -> QWidget:
         """A quiet title that still drags the panel and closes it."""
         bar = QWidget(dock)
         layout = QHBoxLayout(bar)
         margin = self._theme.space["space-2"]
         layout.setContentsMargins(margin * 3 // 2, margin, margin, margin)
-        label = QLabel(title, bar)
-        label.setProperty("muted", True)
+        if header is None:
+            header = QLabel(title, bar)
+            header.setProperty("muted", True)
         close = QToolButton(bar)
         close.setObjectName("dock-close")
         close.setToolTip(f"Hide {title.lower()}")
         close.setAccessibleName(f"Hide {title.lower()} panel")
-        close.clicked.connect(dock.close)
+        close.clicked.connect(dock.toggleViewAction().trigger)
         self._icon_targets.append((close, "x"))
-        layout.addWidget(label, 1)
+        layout.addWidget(header)
+        layout.addStretch(1)
         layout.addWidget(close)
         return bar
 
@@ -309,9 +335,9 @@ class MainWindow(QMainWindow):
         toggle_files.setToolTip("Files panel (Ctrl+Shift+E)")
         self._icon_targets.append((toggle_files, "panel-left"))
         view_menu.addAction(toggle_files)
-        toggle_search = self.search_dock.toggleViewAction()
-        toggle_search.setText("&Search Panel")
-        view_menu.addAction(toggle_search)
+        toggle_files.triggered.connect(self._on_files_toggled)
+        self.toggle_search_action = self._action(view_menu, "&Search Panel", None, self._toggle_search)
+        self.toggle_search_action.setCheckable(True)
         self.toggle_toc_action = self.toc_dock.toggleViewAction()
         self.toggle_toc_action.setText("&Contents Panel")
         self.toggle_toc_action.setShortcut(QKeySequence("Ctrl+Shift+T"))
@@ -518,6 +544,7 @@ class MainWindow(QMainWindow):
     def _on_current_tab_changed(self, _index: int) -> None:
         if self.view is None:
             return
+        self._status.dismiss()
         self.view.ensure_loaded()
         self._sync_tree_selection()
         self._update_title()
@@ -735,6 +762,7 @@ class MainWindow(QMainWindow):
             bridge.fileChanged.connect(self._on_watcher_event)
             bridge.start(root)
             self._watchers[root] = bridge
+        self._update_idle_status()
 
     @property
     def watched_roots(self) -> set[Path]:
@@ -747,10 +775,10 @@ class MainWindow(QMainWindow):
 
     def _on_file_changed(self, root: Path, rel_path: str, event_type: str) -> None:
         if root == self.base_dir:
-            if self.search_dock.isHidden():
-                self._search_stale = True
-            else:
+            if self._search_shown():
                 self.search_panel.refresh()
+            else:
+                self._search_stale = True
         if event_type == "tree_changed" and root == self.base_dir:
             self._tree_refresh.start()
         for view in self.views():
@@ -815,6 +843,7 @@ class MainWindow(QMainWindow):
         self.search_panel.refresh()
         self._sync_watchers()
         self._save_session()
+        self._sync_editor_pane()
         self._update_title()
         self.show_status(f"renamed · {old_path} → {new_path}")
 
@@ -859,8 +888,8 @@ class MainWindow(QMainWindow):
         self.editor_stack.addWidget(editor)
         self._sync_editor_pane()
         self._update_top_bar()
+        self._status.dismiss()
         editor.setFocus()
-        self.show_status(f"editing · {view.current_path}")
 
     def _editor_view(self) -> DocumentView | None:
         sender = self.sender()
@@ -874,12 +903,15 @@ class MainWindow(QMainWindow):
         editor = view.editor if view is not None else None
         if hasattr(self, "edit_action"):  # tab changes fire while the window is built
             self.edit_action.setChecked(editor is not None)
+        self._update_idle_status()
         if editor is None:
             self.editor_stack.hide()
+            self.panel_fit.update()
             return
         self.editor_stack.setCurrentWidget(editor)
         if self.editor_stack.isHidden():
             self.editor_stack.show()
+            self.panel_fit.update()
             width = max(self.splitter.width(), 2)
             self.splitter.setSizes([width // 2, width - width // 2])
 
@@ -1032,13 +1064,30 @@ class MainWindow(QMainWindow):
     # ── Folder content search ───────────────────────────────────────
 
     def open_content_search(self) -> None:
-        self.search_dock.show()
-        self.search_dock.raise_()
+        if self.files_dock.isHidden():
+            self.toggle_files_action.trigger()
+        self.side_tabs.setCurrentIndex(SEARCH_TAB)
         self.search_panel.edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.search_panel.edit.selectAll()
 
-    def _on_search_dock_visible(self, visible: bool) -> None:
-        if visible and self._search_stale:
+    def _toggle_search(self, show: bool) -> None:
+        if show:
+            self.open_content_search()
+        else:
+            self.toggle_files_action.trigger()
+
+    def _on_files_toggled(self, shown: bool) -> None:
+        if shown:
+            self.side_tabs.setCurrentIndex(FILES_TAB)
+
+    def _search_shown(self) -> bool:
+        return not self.files_dock.isHidden() and self.side_tabs.currentIndex() == SEARCH_TAB
+
+    def _on_side_panel_changed(self, *_args) -> None:
+        shown = self._search_shown()
+        if hasattr(self, "toggle_search_action"):  # panels change while the window is built
+            self.toggle_search_action.setChecked(shown)
+        if shown and self._search_stale:
             self._search_stale = False
             self.search_panel.refresh()
 
@@ -1208,7 +1257,7 @@ class MainWindow(QMainWindow):
         view = self._require_document()
         if view is None:
             return
-        self.show_status(f"exporting · {path.name}")
+        self.show_status(f"exporting · {path.name}", keep=True)
         view.prepare_print(lambda: view.document_page.printToPdf(str(path), self.page_layout()))
 
     def print_document(self) -> None:
@@ -1222,7 +1271,7 @@ class MainWindow(QMainWindow):
         if dialog.exec() != QPrintDialog.DialogCode.Accepted:
             return
         self._printer = printer  # must outlive the asynchronous print
-        self.show_status(f"printing · {printer.docName()}")
+        self.show_status(f"printing · {printer.docName()}", keep=True)
         view.prepare_print(lambda: view.print(printer))
 
     def _on_pdf_finished(self, path: str, ok: bool) -> None:
@@ -1272,6 +1321,7 @@ class MainWindow(QMainWindow):
         theme_mod.apply(self._app, self._theme)
         self.top_bar.path.set_theme(self._theme)
         self.toc.set_theme(self._theme)
+        self.search_panel.set_theme(self._theme)
         for view in self.views():
             if view.editor is not None:
                 view.editor.set_theme(self._theme)
@@ -1279,12 +1329,18 @@ class MainWindow(QMainWindow):
 
     # ── Status / title / about ──────────────────────────────────────
 
-    def show_status(self, message: str, state: str = "") -> None:
-        self.status_label.setText(message)
-        if self.status_label.property("state") != state:
-            self.status_label.setProperty("state", state)
-            self.status_label.style().unpolish(self.status_label)
-            self.status_label.style().polish(self.status_label)
+    def show_status(self, message: str, state: str = "", *, keep: bool = False) -> None:
+        self._status.show(message, state, keep=keep)
+
+    def _update_idle_status(self) -> None:
+        """Between messages: what is being edited, or why live reload is limited."""
+        view = self.view
+        if view is not None and view.editor is not None:
+            self._status.set_idle(f"editing · {view.current_path}")
+            return
+        root = view.root if view is not None and view.current_path else self.base_dir
+        warning = self._watchers[root].warning if root in self._watchers else ""
+        self._status.set_idle(warning, "warning" if warning else "")
 
     def _update_title(self) -> None:
         self._update_top_bar()
@@ -1336,6 +1392,7 @@ class MainWindow(QMainWindow):
                 return
         self.search_panel.cancel()
         self._save_session()
+        self.panel_fit.show_all()  # save panels as the user left them
         self._settings.geometry = self.saveGeometry()
         self._settings.window_state = self.saveState()
         self._settings.sync()

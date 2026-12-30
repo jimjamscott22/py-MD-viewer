@@ -103,8 +103,9 @@ Only one window runs at a time: launching `md-viewer foo.md` again opens `foo.md
 - Tabs: a click in the sidebar opens in the current tab; middle-click or Ctrl+click opens a new one. Ctrl+W closes, Ctrl+Tab / Ctrl+PgDown cycle.
 - Filter the **Files** sidebar by filename or relative path (case-insensitive). Matching folders expand automatically; clear the filter to restore the full tree.
 - Right-click the **Files** tree to create a Markdown file in that folder, rename a file, or move it to Trash after confirmation. Renaming updates open tabs; trashed files can be recovered from your file manager's Trash.
-- **Edit → Find in Folder…** (Ctrl+Shift+F) searches Markdown contents in the sidebar folder, showing up to 50 matching source lines with snippets. Click a result to open the document and find the matching rendered line. Searches run in the background and refresh after disk changes.
+- **Edit → Find in Folder…** (Ctrl+Shift+F) opens the **Search** tab beside **Files** and searches the folder's Markdown, showing up to 50 matching source lines grouped by file. Click a result to open the document and find the matching rendered line. Searches run in the background and refresh after disk changes.
 - **Contents** panel (Ctrl+Shift+T) lists the document's headings; click one to jump to it.
+- **Small windows:** Contents, then Files, hide when the document needs the room and return when there is space. A panel you open or close yourself stays that way.
 - Find in page (Ctrl+F, then Enter / Shift+Enter or F3 / Shift+F3), zoom (Ctrl + / Ctrl − / Ctrl+0).
 - **File → Print…** (Ctrl+P) and **File → Export PDF…** print in the light Paper theme.
 - Documents reload automatically when they change on disk, including background tabs.
