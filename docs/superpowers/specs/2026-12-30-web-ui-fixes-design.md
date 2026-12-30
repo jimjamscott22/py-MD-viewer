@@ -1,6 +1,6 @@
 # Browser app UI fixes
 
-**Status:** approved 2026-12-30 (approach 2, "one module per concern").
+**Status:** on hold since 2026-12-30, not built; the desktop app comes first.
 
 ## Why
 
