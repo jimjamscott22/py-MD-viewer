@@ -109,6 +109,23 @@ def test_panels_hidden_for_room_are_saved_as_open(make_window, resize):
     assert panels(again) == (True, True)
 
 
+def test_saved_panel_widths_count_at_startup(make_window, qapp, resize):
+    from PyQt6.QtCore import Qt
+
+    window = make_window()
+    window.resizeDocks([window.files_dock], [600], Qt.Orientation.Horizontal)
+    qapp.processEvents()
+    assert window.files_dock.width() == 600
+    window.close()
+    again = make_window(1200)  # 600 + 240 leaves too little for the document
+    assert panels(again) == (True, False)
+    resize(again, 700)
+    assert panels(again) == (False, False)
+    resize(again, 1400)
+    assert panels(again) == (True, True)
+    assert again.files_dock.width() == 600
+
+
 # ── Files and Search tabs ───────────────────────────────────────────
 
 
