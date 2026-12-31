@@ -2,14 +2,15 @@
 
 Headings are read from the rendered page (``window.mdviewHeadings()`` in
 ``page.js``), so the list always matches what is on screen, including after
-a live reload. Each row shows the heading's own ``#`` marks. The line on the
+a live reload. Each row shows the heading's own ``#`` marks and
+wraps onto a second line if it has to. The line on the
 left fills as the page scrolls. Clicking a heading scrolls the page to it.
 """
 
 from __future__ import annotations
 
 from PyQt6.QtCore import QModelIndex, QRect, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QStyle,
@@ -19,6 +20,7 @@ from PyQt6.QtWidgets import (
     QTreeWidgetItem,
 )
 
+from .row_text import RowText
 from .theme import Theme
 
 ANCHOR_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -42,8 +44,18 @@ class HeadingDelegate(QStyledItemDelegate):
         super().__init__(panel)
         self._panel = panel
 
-    def sizeHint(self, option: QStyleOptionViewItem, _index: QModelIndex) -> QSize:  # noqa: N802
-        return QSize(0, option.fontMetrics.height() + self._panel.theme.space["space-2"])
+    def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:  # noqa: N802
+        height = self.row_text(option.font, index).height
+        return QSize(0, height + self._panel.theme.space["space-2"])
+
+    def row_text(self, font: QFont, index: QModelIndex) -> RowText:
+        used = self._text_left(font, index) + self._panel.theme.space["space-2"]
+        return RowText(index.data(), font, self._panel.viewport().width() - used)
+
+    def _text_left(self, font: QFont, index: QModelIndex) -> int:
+        """Where the heading starts, so a second line lines up under the first."""
+        marks = QFontMetrics(font).horizontalAdvance("#" * index.data(LEVEL_ROLE) + " ")
+        return LINE_WIDTH + self._panel.theme.space["space-2"] + marks
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
         theme = self._panel.theme
@@ -60,18 +72,14 @@ class HeadingDelegate(QStyledItemDelegate):
         painter.fillRect(line, color["phosphor"])
 
         gap = theme.space["space-2"]
-        text_rect = rect.adjusted(LINE_WIDTH + gap, 0, -gap, 0)
-        marks = "#" * index.data(LEVEL_ROLE) + " "
-        align = Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextSingleLine
+        top = rect.top() + gap // 2
         painter.setFont(option.font)
         painter.setPen(color["phosphor" if current else "ink-muted"])
-        painter.drawText(text_rect, align, marks)
-        text_rect.setLeft(text_rect.left() + option.fontMetrics.horizontalAdvance(marks))
-        painter.setPen(color["phosphor" if current else "ink"])
-        text = option.fontMetrics.elidedText(
-            index.data(), Qt.TextElideMode.ElideRight, text_rect.width()
+        marks_rect = QRect(rect.left() + LINE_WIDTH + gap, top, rect.width(), option.fontMetrics.lineSpacing())
+        painter.drawText(marks_rect, Qt.AlignmentFlag.AlignLeft, "#" * index.data(LEVEL_ROLE))
+        self.row_text(option.font, index).draw(
+            painter, rect.left() + self._text_left(option.font, index), top, color["phosphor" if current else "ink"]
         )
-        painter.drawText(text_rect, align, text)
         if option.state & QStyle.StateFlag.State_HasFocus:
             painter.setPen(color["edge"])
             painter.drawRect(rect.adjusted(LINE_WIDTH, 0, -1, -1))
@@ -89,7 +97,7 @@ class TocPanel(QTreeWidget):
         self._at_end = False
         self._items: list[QTreeWidgetItem] = []  # document order
         self.setHeaderHidden(True)
-        self.setUniformRowHeights(True)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         # The marks show the depth, so rows are flush and nothing collapses.
         self.setIndentation(0)
         self.setItemsExpandable(False)
@@ -154,6 +162,10 @@ class TocPanel(QTreeWidget):
     def anchors(self) -> list[str]:
         """Heading ids in document order."""
         return [item.data(0, ANCHOR_ROLE) for item in self._items]
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        super().resizeEvent(event)
+        self.scheduleDelayedItemsLayout()  # row heights depend on the width
 
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt API)
         super().paintEvent(event)

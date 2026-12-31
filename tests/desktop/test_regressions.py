@@ -63,7 +63,7 @@ def test_hidden_search_panel_does_not_search(window, tmp_path, monkeypatch):
     monkeypatch.setattr(window.search_panel, "refresh", lambda: calls.append(1))
     window._on_file_changed(window.base_dir, "a.md", "file_modified")
     assert calls == []
-    window._on_search_dock_visible(True)
+    window.open_content_search()
     assert calls == [1]
 
 
